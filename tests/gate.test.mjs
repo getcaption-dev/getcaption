@@ -164,6 +164,8 @@ test("SQL limits, paid periods, refunds, credit priority and roles", async () =>
           env: "test",
           actor,
           order: "1",
+          binding: "1",
+          until: new Date(Date.now() + 86400000 * 21).toISOString(),
           kind: "order",
           sku: "pro_month",
           refund: false,
@@ -206,7 +208,7 @@ test("SQL limits, paid periods, refunds, credit priority and roles", async () =>
     assert.equal((await check(false, false, "live")).plan, "free");
     await db.exec("update gc_private.meters set paid_used=300,recent=null");
     assert.equal((await check(true)).status, "monthly");
-    const pack = { order: "2", sku: "credits" };
+    const pack = { order: "2", sku: "credits", binding: null };
     await event(pack);
     await event(pack);
     assert.equal((await check(true)).credits, 99);
@@ -223,6 +225,8 @@ test("SQL limits, paid periods, refunds, credit priority and roles", async () =>
       changed: date(-3),
     });
     await event(sub);
+    assert.equal((await check()).plan, "free");
+    await event({ order: "3", sku: "business_year" });
     assert.equal((await check()).remaining, 1499);
     await event({ ...sub, state: "expired", changed: date(-2) });
     assert.equal((await check()).plan, "free");

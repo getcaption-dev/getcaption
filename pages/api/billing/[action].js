@@ -37,7 +37,7 @@ export default async function handler(req, res) {
       return res.json({ ...publicData, manage: !!subscription });
     if (action === "portal")
       return subscription
-        ? res.json({ url: await portal(subscription, e) })
+        ? res.json({ url: await portal(actor, e) })
         : res.status(403).end();
     if (action === "checkout") {
       if (!ready(e)) return res.status(503).end();

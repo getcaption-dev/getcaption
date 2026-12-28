@@ -14,15 +14,16 @@ import { parseCatalog, toCsv } from "../lib/csv.mjs";
 import { draft, examples } from "../lib/studio.mjs";
 import { limits, labels } from "../lib/options.mjs";
 import { handle } from "../lib/gate.mjs";
+const id = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const e = {
-  LEMON_STORE_ID: "9",
-  LEMON_PRO_MONTH_ID: "123",
-  LEMON_PRO_YEAR_ID: "124",
-  LEMON_BUSINESS_MONTH_ID: "125",
-  LEMON_BUSINESS_YEAR_ID: "126",
-  LEMON_CREDITS_ID: "127",
-  LEMON_API_KEY: "fixture",
-  LEMON_WEBHOOK_SECRET: "k".repeat(32),
+  POLAR_ORGANIZATION_ID: id(9),
+  POLAR_PRO_MONTH_ID: id(1),
+  POLAR_PRO_YEAR_ID: id(2),
+  POLAR_BUSINESS_MONTH_ID: id(3),
+  POLAR_BUSINESS_YEAR_ID: id(4),
+  POLAR_CREDITS_ID: id(5),
+  POLAR_ACCESS_TOKEN: "fixture",
+  POLAR_WEBHOOK_SECRET: "k".repeat(32),
   ACCOUNT_SECRET: "a".repeat(32),
   STORE_MODE: "test",
   SUPABASE_SECRET_KEY: "fixture",
@@ -30,117 +31,135 @@ const e = {
   NEXTAUTH_URL: "https://shop.example",
 };
 const actor = actorFor("abc", e);
-const custom = checkoutPayload(actor, e, "pro_month").data.attributes
-  .checkout_data.custom;
-const event = {
-  meta: { event_name: "order_created", custom_data: custom },
-  data: {
-    id: "10",
-    type: "orders",
-    attributes: {
-      status: "paid",
-      refunded: false,
-      currency: "USD",
-      store_id: 9,
-      total: 999,
-      subtotal: 999,
-      discount_total: 0,
-      test_mode: true,
-      first_order_item: { variant_id: 123, price: 999, quantity: 1 },
-    },
-  },
+
+const customer = { id: id(7), external_id: actor, organization_id: id(9) };
+const base = {
+  customer,
+  customer_id: customer.id,
+  product_id: id(1),
+  currency: "usd",
 };
-function verify(data, env = e) {
-  const raw = Buffer.from(JSON.stringify(data));
+const sub = {
+  ...base,
+  id: id(8),
+  status: "active",
+  amount: 999,
+  recurring_interval: "month",
+  recurring_interval_count: 1,
+  current_period_end: new Date(Date.now() + 86400000).toISOString(),
+  created_at: new Date().toISOString(),
+};
+const order = {
+  ...base,
+  id: id(10),
+  paid: true,
+  status: "paid",
+  billing_reason: "subscription_create",
+  subscription: sub,
+  subscription_id: sub.id,
+  subtotal_amount: 999,
+  net_amount: 999,
+  discount_amount: 0,
+  refunded_amount: 0,
+};
+function verify(
+  type,
+  data,
+  time = Math.floor(Date.now() / 1000),
+  secret = e.POLAR_WEBHOOK_SECRET,
+) {
+  const raw = Buffer.from(JSON.stringify({ type, data }));
+  const sig = createHmac("sha256", secret)
+    .update("msg." + time + "." + raw)
+    .digest("base64");
   return verifyOrder(
     raw,
-    createHmac("sha256", env.LEMON_WEBHOOK_SECRET).update(raw).digest("hex"),
-    env,
+    {
+      "webhook-id": "msg",
+      "webhook-timestamp": String(time),
+      "webhook-signature": "v1," + sig,
+    },
+    e,
   );
 }
-test("checkout binds user, store, SKU and price and rejects a foreign redirect", async () => {
-  assert.equal(configured(e), true);
-  assert.equal(configured({ ...e, STORE_MODE: "off" }), false);
-  assert.equal(
-    checkoutPayload(actor, e, "pro_month").data.attributes.custom_price,
-    999,
-  );
-  await assert.rejects(
-    checkout(actor, e, "pro_month", async () =>
-      Response.json({
-        data: { attributes: { url: "https://example.org/checkout/test" } },
-      }),
-    ),
-  );
-  assert.equal(verify(event).actor, actor);
-  assert.throws(() => verifyOrder(Buffer.from("{}"), "0".repeat(64), e));
-  assert.throws(() => verify(event, { ...e, STORE_MODE: "live" }));
-  assert.throws(() =>
-    verify({
-      ...event,
-      meta: {
-        ...event.meta,
-        custom_data: { ...custom, actor: "b".repeat(64) },
-      },
-    }),
-  );
-  for (const patch of [
-    { status: "pending" },
-    { test_mode: false },
-    { refunded: true },
-    { store_id: 45 },
-    { subtotal: 10 },
-    { discount_total: 999 },
-    { currency: "EUR" },
-    { first_order_item: { variant_id: 1 } },
-  ]) {
-    assert.throws(() =>
-      verify({
-        ...event,
-        data: {
-          ...event.data,
-          attributes: { ...event.data.attributes, ...patch },
-        },
-      }),
-    );
-  }
-});
-test("subscription callbacks map variants and expiry", () => {
-  const data = {
-    id: "1",
-    type: "subscriptions",
-    attributes: {
-      store_id: 9,
-      test_mode: true,
-      order_id: 10,
-      updated_at: new Date().toISOString(),
-      status: "cancelled",
-      ends_at: new Date().toISOString(),
-      variant_id: 125,
-    },
+test("Polar rejects mode mismatch, wrong totals and untrusted redirects", async () => {
+  assert.ok(configured(e));
+  assert.equal(configured({ ...e, VERCEL_ENV: "production" }), false);
+  assert.equal(configured({ ...e, STORE_MODE: "live" }), false);
+  const result = {
+    amount: 999,
+    currency: "usd",
+    organization_id: id(9),
+    product_id: id(1),
+    url: "https://sandbox.polar.sh/checkout/mock",
   };
-  const p = verify({ data, meta: { event_name: "subscription_cancelled" } });
-  assert.equal(p.sku, "business_month");
-  assert.equal(p.until, data.attributes.ends_at);
-  assert.throws(() =>
-    verify({
-      data: { ...data, attributes: { ...data.attributes, variant_id: 999 } },
-      meta: { event_name: "subscription_updated" },
-    }),
-  );
+  const go = (patch) =>
+    checkout(actor, e, "pro_month", {
+      products: {
+        get: async () => ({
+          id: id(1),
+          organization_id: id(9),
+          is_recurring: true,
+          recurring_interval: "month",
+          recurring_interval_count: 1,
+          prices: [
+            { amount_type: "fixed", price_currency: "usd", price_amount: 999 },
+          ],
+        }),
+      },
+      checkouts: { create: async () => ({ ...result, ...patch }) },
+    });
+  assert.equal(await go({}), result.url);
+  await assert.rejects(go({ amount: 12 }));
+  await assert.rejects(go({ url: "https://example.com/checkout/test" }));
 });
-test("all prices and annual savings", () => {
-  for (const [sku, price] of Object.entries({
-    pro_month: 999,
-    pro_year: 9590,
-    business_month: 2999,
-    business_year: 28790,
-    credits: 499,
-  })) {
-    assert.equal(
-      checkoutPayload(actor, e, sku).data.attributes.custom_price,
-      price,
-    );
+test("Polar signed payments require a matching organization, customer, price and period", async () => {
+  const paid = await verify("order.paid", order);
+  assert.equal(paid.actor, actor);
+  assert.equal(paid.binding, (await verify("subscription.active", sub)).order);
+  assert.equal(
+    (
+      await verify("subscription.updated", {
+        ...sub,
+        cancel_at_period_end: true,
+      })
+    ).state,
+    "cancelled",
+  );
+  assert.equal(
+    (await verify("subscription.updated", { ...sub, amount: 1 })).state,
+    "inactive",
+  );
+  assert.equal(
+    (await verify("order.refunded", { ...order, refunded_amount: 1 })).refund,
+    true,
+  );
+  await assert.rejects(verify("order.paid", order, 1));
+  await assert.rejects(verify("order.paid", order, undefined, "wrong"));
+  for (const patch of [
+    { customer: { ...customer, organization_id: id(11) } },
+    { customer_id: id(11) },
+    { net_amount: 0 },
+    { discount_amount: 1 },
+    { subscription: null },
+    { paid: false },
+    { currency: "eur" },
+    { refunded_amount: 1 },
+  ])
+    await assert.rejects(verify("order.paid", { ...order, ...patch }));
+});
+test("five distinct checkout products bind the signed-in customer", () => {
+  for (const [i, sku] of [
+    "pro_month",
+    "pro_year",
+    "business_month",
+    "business_year",
+    "credits",
+  ].entries()) {
+    const payload = checkoutPayload(actor, e, sku);
+    assert.deepEqual(payload.products, [id(i + 1)]);
+    assert.equal(payload.external_customer_id, actor);
+    assert.equal(payload.allow_trial, false);
   }
   assert.throws(() => checkoutPayload(actor, e, "other"));
 });
@@ -216,4 +235,29 @@ test("one atomic reservation for a full kit, reject foreign input and bad output
   assert.deepEqual(result.data.captions, fields);
   assert.equal(calls, 2);
   assert.equal((await run(product, {})).code, 502);
+});
+
+test("live checkout stays off outside a canonical production deployment", () => {
+  const live = {
+    ...e,
+    STORE_MODE: "live",
+    NEXTAUTH_URL: "https://www.getcaption.ai",
+  };
+  assert.equal(configured({ ...live, VERCEL_ENV: "preview" }), false);
+  assert.equal(configured({ ...live, VERCEL_ENV: "production" }), true);
+  const original = process.env.GC_NETLIFY_PRODUCTION;
+  try {
+    process.env.GC_NETLIFY_PRODUCTION = "yes";
+    assert.equal(
+      configured({ ...live, SITE_ID: "test", URL: "https://other.example" }),
+      false,
+    );
+    assert.equal(
+      configured({ ...live, SITE_ID: "test", URL: live.NEXTAUTH_URL }),
+      true,
+    );
+  } finally {
+    if (original === undefined) delete process.env.GC_NETLIFY_PRODUCTION;
+    else process.env.GC_NETLIFY_PRODUCTION = original;
+  }
 });

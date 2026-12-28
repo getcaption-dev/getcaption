@@ -1,4 +1,10 @@
 export default {
+  env: {
+    GC_NETLIFY_PRODUCTION:
+      process.env.NETLIFY === "true" && process.env.CONTEXT === "production"
+        ? "yes"
+        : "no",
+  },
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   devIndicators: false,

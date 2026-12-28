@@ -35,8 +35,8 @@ export default function Terms() {
         interval until cancelled in the billing portal. Cancellation keeps
         access through the paid period. Extra packs cost $4.99 for 100 actions,
         do not renew, and are used only after included actions run out. Extra
-        credits carry over. Amounts are in USD before applicable tax. Lemon
-        Squeezy processes payments. Keep your receipt.
+        credits carry over. Amounts are in USD before applicable tax. Polar
+        processes payments. Keep your receipt.
       </p>
       <h3>Refunds and support</h3>
       <p>

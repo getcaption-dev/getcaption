@@ -35,5 +35,5 @@ const app=await build({
 let css=await readFile('styles/globals.css','utf8')
 for(const path of ['products.webp',...['ExtraBold','Bold','Regular','SemiBold'].map(x=>'fonts/pretendard/Pretendard-'+x+'.woff2')])css=css.replaceAll('/'+path,await inline(path))
 const js=app.outputFiles[0].text.replaceAll('</script','<\\/script')
-if(js.includes('OPENAI_API_KEY')||js.includes('LEMON_API_KEY'))throw Error('Server code in client preview')
+if(js.includes('OPENAI_API_KEY')||js.includes('POLAR_ACCESS_TOKEN'))throw Error('Server code in client preview')
 await writeFile('../GetCaption-Preview.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GetCaption · Offline Studio</title><style>'+css+'</style><body><div id="app"></div><script>'+js+'</script></body></html>')

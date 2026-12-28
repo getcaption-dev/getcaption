@@ -13,9 +13,9 @@ export default async function handler(req, res) {
       if (n > 128 * 1024) return res.status(413).end();
       chunks.push(chunk);
     }
-    order = verifyOrder(
+    order = await verifyOrder(
       Buffer.concat(chunks),
-      req.headers["x-signature"],
+      req.headers,
       process.env,
     );
   } catch {

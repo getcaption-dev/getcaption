@@ -5,17 +5,19 @@ create table if not exists gc_private.purchases(
  env text, order_id text, actor text not null, sku text not null, refunded boolean not null,
  primary key(env,order_id)
 );
+alter table gc_private.purchases add column if not exists binding text;
+alter table gc_private.purchases add column if not exists paid_until timestamptz;
+create index if not exists gc_period on gc_private.purchases(env,binding);
 create table if not exists gc_private.memberships(
  env text, sub_id text, order_id text not null, sku text not null, state text not null, until_at timestamptz,
  changed timestamptz not null, primary key(env,sub_id)
 );
-create table if not exists gc_private.reversals(env text,sub_id text,at_time timestamptz not null,primary key(env,sub_id));
 create table if not exists gc_private.meters(
  env text,actor text,day date,month date, free_used int not null default 0,paid_used int not null default 0,
  spent int not null default 0, recent timestamptz, primary key(env,actor)
 );
 do $$ declare t text;begin
- foreach t in array array['purchases','memberships','reversals','meters'] loop
+ foreach t in array array['purchases','memberships','meters'] loop
   execute format('alter table gc_private.%I enable row level security',t);
   execute format('revoke all on gc_private.%I from public,anon,authenticated',t);
  end loop;
@@ -28,21 +30,17 @@ declare
  e text:=p->>'env'; o text:=p->>'order'; a text:=p->>'actor'; s text:=p->>'sku'; sub text:=p->>'sub';
 begin
  if e not in ('test','live') or e is null then raise exception 'env'; end if;
- if p->>'kind'='refund_invoice' then
-  insert into gc_private.reversals as r values(e,sub,(p->>'changed')::timestamptz)
-  on conflict(env,sub_id) do update set at_time=greatest(excluded.at_time,r.at_time);
-  return true;
- end if;
  if s not in ('pro_month','pro_year','business_month','business_year','credits') or s is null then raise exception 'sku'; end if;
  if p->>'kind'='order' then
    if a is null or a !~ '^[a-f0-9]{64}$' then raise exception 'actor'; end if;
-   insert into gc_private.purchases as old values(e,o,a,s,(p->>'refund')::boolean)
-    on conflict(env,order_id) do update set refunded=old.refunded or excluded.refunded where old.actor=excluded.actor and old.sku=excluded.sku;
+   insert into gc_private.purchases as old(env,order_id,actor,sku,refunded,binding,paid_until)
+   values(e,o,a,s,(p->>'refund')::boolean,p->>'binding',(p->>'until')::timestamptz)
+    on conflict(env,order_id) do update set refunded=old.refunded or excluded.refunded where old.actor=excluded.actor and old.sku=excluded.sku and old.binding is not distinct from excluded.binding;
    if not found then raise exception 'ownership';end if;
  elsif p->>'kind'='subscription' and s<>'credits' then
    insert into gc_private.memberships as prior values(e,sub,o,s,p->>'state',(p->>'until')::timestamptz,(p->>'changed')::timestamptz)
-   on conflict(env,sub_id) do update set sku=excluded.sku,state=excluded.state,until_at=excluded.until_at,changed=excluded.changed
-   where prior.order_id=excluded.order_id and prior.changed<excluded.changed;
+   on conflict(env,sub_id) do update set order_id=excluded.order_id,sku=excluded.sku,state=excluded.state,until_at=excluded.until_at,changed=excluded.changed
+   where prior.changed<excluded.changed;
  else raise exception 'event'; end if;
  return true;
 end $$;
@@ -66,15 +64,15 @@ begin
  if u.day is distinct from today then u.free_used:=0;end if;
  if u.month is distinct from m then u.paid_used:=0;end if;
  select split_part(s.sku,'_',1),s.sub_id,s.until_at,s.state into tier,subscription,valid_until,state
- from gc_private.memberships s join gc_private.purchases p using(env,order_id)
- left join gc_private.reversals r using(env,sub_id)
+ from gc_private.memberships s join gc_private.purchases p on p.env=s.env and p.binding=s.order_id and p.sku=s.sku
+
  where s.env=p_env and p.actor=p_actor and not p.refunded and p.sku<>'credits'
  and s.state in ('active','cancelled') and s.until_at>now()
- and (r.at_time is null or r.at_time < s.until_at - (case when s.sku like '%year' then interval '1 year' else interval '1 month' end))
+ and p.paid_until>=s.until_at
  order by (s.sku like 'business%') desc,s.until_at desc limit 1;
  tier:=coalesce(tier,'free');
  if subscription is null then
-   select s.sub_id,s.state into subscription,state from gc_private.memberships s join gc_private.purchases p using(env,order_id)
+   select s.sub_id,s.state into subscription,state from gc_private.memberships s join gc_private.purchases p on p.env=s.env and p.binding=s.order_id and p.sku=s.sku
    where s.env=p_env and p.actor=p_actor and s.state not in ('expired','cancelled') order by s.changed desc limit 1;
  end if;
  select greatest(0,count(*)*100-coalesce(u.spent,0)) into extra from gc_private.purchases
