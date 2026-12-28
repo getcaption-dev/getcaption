@@ -1,828 +1,723 @@
-// ✅ getcaption/pages/index.js
-// 페이지 렌더링에 필요한 주요 라이브러리 import
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import Head from 'next/head';
-import Select from 'react-select';
-import { signIn, signOut, useSession } from 'next-auth/react';
+import Plans from "../components/Plans";
+import Head from "next/head";
+import { useState, useEffect, useRef } from "react";
+import { signIn, signOut, useSession } from "next-auth/react";
+import {
+  ArrowUpRight,
+  ArrowRight,
+  BookOpen,
+  Box,
+  ChevronDown,
+  Copy,
+  Download,
+  Folder,
+  Info,
+  LayoutGrid,
+  Package,
+  RefreshCw,
+  Save,
+  Sparkles,
+  Trash2,
+  Undo2,
+  X,
+  LoaderCircle,
+  PenLine,
+} from "lucide-react";
+import {
+  categories,
+  tones,
+  labels,
+  limits,
+  sections,
+  validProduct,
+} from "../lib/options.mjs";
+import { draft, examples, download, publishText } from "../lib/studio.mjs";
 
-// 선택 항목 옵션 정의: 문장 목적 / 톤 / 길이
-const purposeOptions = [
-  { value: '유튜브 쇼츠 제목', label: '유튜브 쇼츠 제목 🔥' },
-  { value: '유튜브 롱폼 제목', label: '유튜브 롱폼 제목 🔥' },
-  { value: '인스타그램 캡션', label: '인스타그램 캡션' },
-  { value: '쇼핑몰 광고', label: '쇼핑몰 광고' },
-  { value: '자기소개 문구', label: '자기소개 문구' },
-  { value: '블로그 헤드라인', label: '블로그 헤드라인' },
-  { value: '제품 설명 문구', label: '제품 설명 문구' },
-  { value: '브랜드 슬로건', label: '브랜드 슬로건' },
-  { value: '이메일 제목', label: '이메일 제목' },
-];
+export async function getServerSideProps({ res }) {
+  const { configured } = await import("../lib/commerce.mjs");
+  const { authReady } = await import("../lib/auth");
+  const { ready } = await import("../lib/gate.mjs");
+  res.setHeader("Cache-Control", "private,no-store");
+  return {
+    props: {
+      store:
+        authReady() && configured(process.env) ? process.env.STORE_MODE : null,
+      auth: authReady(),
+      ai: authReady() && ready(process.env),
+    },
+  };
+}
 
-const toneOptions = [
-  { value: '직관적인', label: '직관적인 🔥' },
-  { value: '자극적인', label: '자극적인 ⭐' },
-  { value: '감성적인', label: '감성적인' },
-  { value: '세련된', label: '세련된' },
-  { value: '발랄한', label: '발랄한' },
-  { value: '부드러운', label: '부드러운' },
-];
-
-const lengthOptions = [
-  { value: '보통', label: '보통 🔥' },
-  { value: '짧게', label: '짧게' },
-];
-
-// react-select에 전달할 커스텀 스타일 정의
-const customSelectStyles = {
-  control: (base) => ({
-    ...base,
-    backgroundColor: 'white',
-    borderRadius: '10px',
-    borderColor: '#ccc',
-    fontSize: '1rem',
-    minWidth: '180px',
-    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-  }),
-  option: (base, state) => ({
-    ...base,
-    backgroundColor: state.isFocused ? '#f0f0f0' : 'white',
-    color: 'black',
-    fontWeight: state.isSelected ? 600 : 400,
-    fontSize: '0.95rem',
-    cursor: 'pointer',
-  }),
-  menu: (base) => ({
-    ...base,
-    zIndex: 9999,
-  }),
-  singleValue: (base) => ({
-    ...base,
-    color: '#333',
-  }),
+const empty = {
+  name: "",
+  features: "",
+  target: "",
+  tone: tones[0],
+  category: "",
+  language: "English",
 };
-
-// 공통 select 라벨 + 컴포넌트 래퍼
-const LabeledSelect = ({ label, ...props }) => (
-  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'start' }}>
-    <label style={{ fontSize: '0.9rem', marginBottom: '4px', marginLeft: '4px' }}>{label}</label>
-    <Select {...props} />
-  </div>
-);
-
-const saveCaption = async (text, index) => {
-  try {
-    const res = await fetch('/api/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
-    });
-
-    const data = await res.json();
-    if (data.success) {
-      setSavedIndex((prev) => [...prev, index]); // 저장 완료된 인덱스 추가
-    } else {
-      alert('❌ 저장 실패: ' + data.error);
-    }
-  } catch (error) {
-    console.error('저장 중 오류:', error);
-    alert('❌ 저장 중 오류가 발생했습니다.');
+const groups = [
+  [0, 1, 2],
+  [3, 4, 5, 6],
+  [7, 8],
+];
+const tabs = ["Ads", "Product page", "Social & SEO"];
+const storage = "getcaption.shop.v1";
+const validItem = (x) =>
+  x &&
+  ["Basic", "AI"].includes(x.source) &&
+  validProduct(x.product) &&
+  Array.isArray(x.fields) &&
+  x.fields.length === labels.length &&
+  x.fields.every((s, i) => typeof s === "string" && s.length <= limits[i]) &&
+  Number.isSafeInteger(x.id);
+const focusSection = (ref) =>
+  requestAnimationFrame(() =>
+    ref.current?.scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+      block: "start",
+    }),
+  );
+export default function Studio({ auth, ai, store }) {
+  const { data: session } = useSession();
+  const [product, setProduct] = useState(empty);
+  const [item, setItem] = useState(null);
+  const [saved, setSaved] = useState([]);
+  const [panel, setPanel] = useState("");
+  const [query, setQuery] = useState("");
+  const [useAI, setAI] = useState(false);
+  const [remaining, setRemaining] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState(0);
+  const [previous, setPrevious] = useState(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const timer = useRef();
+  const result = useRef();
+  const editor = useRef();
+  const dialog = useRef();
+  function notify(text) {
+    clearTimeout(timer.current);
+    setMessage(text);
+    timer.current = setTimeout(() => setMessage(""), 3200);
   }
-};
-
-export default function Home() {
-  const { data: session } = useSession(); // 로그인 여부 확인
-
-  // 입력/선택값 관리
-  const [keyword, setKeyword] = useState('');
-  const [tone, setTone] = useState(toneOptions[0]);
-  const [purpose, setPurpose] = useState(purposeOptions[0]);
-  const [length, setLength] = useState(lengthOptions[0]);
-  
-   // 결과 및 UI 관련 상태 관리
-  const [captions, setCaptions] = useState([]);
-  const [copiedIndex, setCopiedIndex] = useState(null);
-  const [invalid, setInvalid] = useState(false);
-  const [loadingRephrase, setLoadingRephrase] = useState(false);
-  const [savedIndex, setSavedIndex] = useState([]);
-  const [savedCaptions, setSavedCaptions] = useState([]);
-  const [downloadType, setDownloadType] = useState('txt'); // 'txt' or 'csv'
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [isHoveringGoogle, setIsHoveringGoogle] = useState(false);
-  const [profileBoxOpen, setProfileBoxOpen] = useState(false);
-
-  // 생성 횟수 및 제한 여부 관리
-  const [generationCount, setGenerationCount] = useState(0);
-  const [isLimitReached, setIsLimitReached] = useState(false);
-  const remaining = 5 - generationCount;
-
   useEffect(() => {
-    if (captions.length > 0) {
-      const handleBeforeUnload = (e) => {
-        e.preventDefault();
-        e.returnValue = ''; // 대부분의 브라우저는 이것만 있으면 경고 띄움
-      };
-  
-      window.addEventListener('beforeunload', handleBeforeUnload);
-      return () => {
-        window.removeEventListener('beforeunload', handleBeforeUnload);
-      };
-    }
-  }, [captions]);
-
-  useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-  
-    const check = async () => {
-      if (session) {
-        const res = await fetch('/api/checkUsage');
-        const data = await res.json();
-        if (res.ok) {
-          setGenerationCount(data.count);
-          setIsLimitReached(data.count >= 5);
-        }
-      } else {
-        const res = await fetch('/api/checkAnonUsage');
-        const data = await res.json();
-        if (res.ok) {
-          setGenerationCount(data.count);
-          setIsLimitReached(data.count >= 5);
+    try {
+      const back = JSON.parse(sessionStorage.getItem("gc.resume"));
+      sessionStorage.removeItem("gc.resume");
+      if (back && validProduct(back.product)) {
+        setProduct(back.product);
+        if (validItem(back.item)) {
+          setItem(back.item);
+          setTab(back.tab || 0);
         }
       }
-    };
-  
-    check();
-  }, [session]);
-
-  const generateCaptions = async () => {
-    if (isLimitReached) return;// 제한 도달 시 early return
-
-    if (!keyword.trim()) {
-      setInvalid(true);
-      setTimeout(() => setInvalid(false), 500);
-      return;
-    }
-
+    } catch {}
+    if (new URLSearchParams(location.search).get("checkout") === "return")
+      open("Plans");
     try {
-       // OpenAI 기반 문장 생성 API 호출
-      const response = await fetch('/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keyword, tone: tone.value, purpose: purpose.value, length: length.value }),
-      });
-
-      const data = await response.json();
-
-      // 문장 생성 성공 시 상태 업데이트
-      if (data.captions) {
-        setCaptions(data.captions); 
-        
-        // ✅ 로그인 여부에 따라 분기 처리
-        // 사용 기록 저장: 로그인 여부에 따라 Supabase 테이블 분기
-        let track;
-        if (session) {
-          track = await fetch('/api/trackUsage', { method: 'POST' });
-        } else {
-          track = await fetch('/api/trackAnonUsage', { method: 'POST' });
-        }
-
-        const trackData = await track.json();
-        if (track.ok && trackData.success) {
-          setGenerationCount((prev) => {
-            const next = prev + 1;
-            if (next >= 5) setIsLimitReached(true);
-            return next;
-          });
-        } else {
-          console.error('⚠️ 사용 기록 저장 실패:', trackData.error || '알 수 없는 에러');
-        }
-      }
-    } catch (error) {
-      console.error('문구 생성 실패:', error);
-    }
-  };
-// 개별 문장을 복사하는 함수
-  // 복사 완료 후 해당 인덱스를 저장해 UI에 '복사 완료' 표시 → 2초 후 자동 초기화
-  const copyToClipboard = (text, index) => {
-    navigator.clipboard.writeText(text)
-      .then(() => {
-        setCopiedIndex(index);
-        setTimeout(() => setCopiedIndex(null), 2000);
-      })
-      .catch(err => console.error('복사 실패:', err));
-  };
-
-  // 전체 문장을 부드러운 말투로 일괄 리프레이징 (tone은 하드코딩된 '부드럽게')
-  const handleBatchRephrase = async () => {
-    setLoadingRephrase(true);
-    try {
-      const results = await Promise.all(
-        captions.map(async (text) => {
-          const res = await fetch('/api/rephrase', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text, tone: '부드럽게' }),
-          });
-          const data = await res.json();
-          return data.rephrased || text; // 재작성된 문장이 없으면 기존 텍스트 유지
-        })
+      setSaved(
+        JSON.parse(localStorage.getItem(storage) || "[]").filter(validItem),
       );
-      setCaptions(results); // 결과로 받은 문장 배열을 상태에 반영
-    } catch (err) {
-      console.error('리프레이징 실패:', err);
+    } catch {
+      notify("Unable to load saved items.");
     }
-    setLoadingRephrase(false);
-  };
-    
-  // 개별 문장을 저장 목록에 추가 (중복 방지)
-  const saveCaptionLocally = (text) => {
-    if (!savedCaptions.includes(text)) {
-      setSavedCaptions((prev) => [...prev, text]);
-    }
-  };
-
-  // 저장된 문장을 .txt 또는 .csv 형식으로 다운로드
-  const handleDownload = () => {
-    const content = downloadType === 'csv'
-      ? savedCaptions.map((c) => `"${c.replace(/"/g, '""')}"`).join(',\n')
-      : savedCaptions.join('\n');
-
-    // BOM 추가 → 엑셀/메모장에서 한글 깨짐 방지
-    const BOM = '\uFEFF';
-    const blob = new Blob([BOM + content], { type: 'text/plain;charset=utf-8' });
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `saved_captions.${downloadType}`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  // 저장된 모든 문장을 클립보드에 복사
-  const handleCopyAll = () => {
-    if (savedCaptions.length === 0) return;
-
-    const joined = savedCaptions.join('\n');
-    navigator.clipboard.writeText(joined)
-      .then(() => {
-        alert('📋 저장된 문장들이 클립보드에 복사되었습니다!');
+    return () => clearTimeout(timer.current);
+  }, []);
+  useEffect(() => {
+    if (!session || !ai) return;
+    const ctrl = new AbortController();
+    fetch("/api/checkUsage", { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((x) => {
+        if (Number.isInteger(x.remaining)) setRemaining(x.remaining);
       })
-      .catch((err) => {
-        console.error('복사 실패:', err);
-        alert('❌ 복사 실패!');
-      });
-  };
-
-  // 특정 문장 인덱스 삭제
-  const removeSavedCaption = (index) => {
-    setSavedCaptions((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // 저장된 전체 문장을 삭제 (사용자 확인 포함)
-  const clearSavedCaptions = () => {
-    const confirmed = window.confirm('⚠ 정말 모든 문장을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.');
-    if (confirmed) {
-      setSavedCaptions([]);
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [ai, session]);
+  function login() {
+    try {
+      sessionStorage.setItem(
+        "gc.resume",
+        JSON.stringify({ product, item, tab }),
+      );
+    } catch {}
+    return signIn("google", { callbackUrl: location.origin + "/" });
+  }
+  function open(key) {
+    setQuery("");
+    setPanel(key);
+    dialog.current.showModal();
+  }
+  function close() {
+    dialog.current.close();
+  }
+  function persist(list) {
+    try {
+      localStorage.setItem(storage, JSON.stringify(list));
+      setSaved(list);
+      return true;
+    } catch {
+      notify("Storage is full. Download a TXT copy.");
+      return false;
     }
-  };
+  }
+  function save() {
+    if (persist([item, ...saved.filter((s) => s.id !== item.id)]))
+      notify("Saved to this browser.");
+  }
+  function setField(i, value) {
+    setItem((old) => ({
+      ...old,
+      fields: old.fields.map((v, j) => (j === i ? value : v)),
+    }));
+  }
+  function field(key) {
+    return {
+      value: product[key],
+      onChange: (e) => {
+        setProduct({ ...product, [key]: e.target.value });
+        setError("");
+      },
+    };
+  }
+  function show(next) {
+    setError("");
+    setItem(next);
+    setTab(0);
+    setPrevious(null);
+    focusSection(result);
+  }
+  function loadExample(p) {
+    setProduct({ ...p });
+    setAI(false);
+    show({
+      product: { ...p },
+      fields: draft(p),
+      id: Date.now(),
+      source: "Basic",
+    });
+  }
+  async function request(path, body) {
+    const response = await fetch("/api/" + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (Number.isInteger(data.remaining)) setRemaining(data.remaining);
+    if (!response.ok) throw Error(data.error || "Please try again.");
+    return data.captions;
+  }
+  async function generate(e) {
+    e.preventDefault();
+    if (busy) return;
+    const p = {
+      ...product,
+      name: product.name.trim(),
+      features: product.features.trim(),
+      target: product.target.trim(),
+    };
+    if (!validProduct(p))
+      return setError("Enter the product name, category and features.");
+    if (useAI && !session) return login();
+    setBusy(true);
+    setError("");
+    try {
+      const fields = useAI ? await request("kit", p) : draft(p);
+      show({
+        product: p,
+        fields,
+        id: Date.now(),
+        source: useAI ? "AI" : "Basic",
+      });
+    } catch (e) {
+      setError(e.message + " Switch to Basic to keep working.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function rewrite(i) {
+    if (!session) return login();
+    setBusy(true);
+    try {
+      const [s] = await request("rephrase", {
+        text: item.fields[i],
+        tone: item.product.tone,
+        purpose: sections[i],
+        length: limits[i] < 80 ? "보통" : "길게",
+      });
+      if (s.length > limits[i])
+        return notify("Rewrite too long. Kept your original.");
+      setPrevious([i, item.fields[i]]);
+      setField(i, s);
+    } catch (e) {
+      notify(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function copy(s) {
+    try {
+      await navigator.clipboard.writeText(s);
+      notify("Copied to clipboard.");
+    } catch {
+      notify("Please allow clipboard access.");
+    }
+  }
 
+  const found = saved.filter((x) =>
+    x.product.name.toLowerCase().includes(query.toLowerCase()),
+  );
   return (
     <>
       <Head>
-        <title>GetCaption – 유튜브 제목, 인스타 캡션, 쇼핑몰 문구 AI</title>
-        <meta name="description" content="유튜브 제목, 쇼츠 제목, 인스타그램 캡션, 쇼핑몰 문구까지. GetCaption은 상황에 맞는 문구를 AI가 자동으로 추천해줍니다." />
-        <meta property="og:title" content="GetCaption – 유튜브 제목, 인스타 캡션, 쇼핑몰 문구 AI" />
-        <meta property="og:description" content="유튜브, 인스타, 쇼핑몰에서 바로 사용할 수 있는 고급 문구를 AI로 추천받아보세요." />
-        <meta property="og:url" content="https://getcaption.ai" />
-        <meta property="og:image" content="/og-image.png" />
+        <meta property="og:title" content="GetCaption — Product Copy Studio" />
+        <meta
+          property="og:image"
+          content="https://www.getcaption.ai/mascot.webp"
+        />
+        <title>GetCaption — Product Copy Studio for Online Stores</title>
+        <meta
+          name="description"
+          content="Write product descriptions, ads and social captions for your online store."
+        />
+        <link rel="canonical" href="https://www.getcaption.ai/" />
       </Head>
-      <main style={{ minHeight: '100vh', backgroundColor: '#0A0A0A', backgroundImage: 'url("/background.jpg")', backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', color: 'white', fontFamily: 'Pretendard, sans-serif', display: 'flex', flexDirection: 'column' }}>
-        <header style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 40px', boxSizing: 'border-box' }}>
-          <Link href="/" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none', color: 'white' }}>
-            <Image src="/smallLogo.png" alt="Logo" width={40} height={40} priority />
-            <span style={{ marginLeft: '10px', fontSize: '1.5rem', fontWeight: 700 }}>GetCaption</span>
-          </Link>
-          <nav style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-            <Link href="/about" style={{ textDecoration: 'none', color: 'white', fontWeight: 500 }}>About</Link>
-            <Link href="/contact" style={{ textDecoration: 'none', color: 'white', fontWeight: 500 }}>Contact</Link>
-            {!session ? (
-              <button
-                onClick={() => setLoginModalOpen(true)}
-                style={{
-                  background: '#000',
-                  color: '#1F2937',
-                  backgroundColor: '#E5E7EB',
-                  padding: '10px 20px',
-                  borderRadius: '9999px',
-                  fontWeight: 600,
-                  fontSize: '0.95rem',
-                  border: 'none',
-                  cursor: 'pointer'
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#F3F4F6')}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#E5E7EB')}
-              >
-                로그인
-              </button>
-            ) : (
-              <div
-                onClick={() => setProfileBoxOpen(!profileBoxOpen)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  backgroundColor: '#E5E7EB',
-                  padding: '6px 12px',
-                  borderRadius: '12px',
-                  cursor: 'pointer',
-                  fontWeight: 500,
-                  color: '#1F2937',
-                  position: 'relative'
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#F3F4F6')}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#E5E7EB')}
-              >
-                <div style={{
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: '50%',
-                  backgroundColor: '#93C5FD',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'white',
-                  fontWeight: 600
-                }}>
-                  {session.user.name[0].toUpperCase()}
-                </div>
-                <span style={{ fontSize: '0.9rem' }}>{session.user.email}</span>
-                <span>{profileBoxOpen ? '▲' : '▼'}</span>
-
-                {profileBoxOpen && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '120%',
-                    right: 0,
-                    background: 'white',
-                    borderRadius: '12px',
-                    boxShadow: '0 6px 16px rgba(0,0,0,0.15)',
-                    padding: '12px',
-                    minWidth: '160px',
-                    zIndex: 1000
-                  }}>
-                    <div style={{
-                      padding: '8px 12px',
-                      fontSize: '0.9rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      cursor: 'pointer',
-                      borderRadius: '8px',
-                    }}
-                    onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#F9FAFB')}
-                    onMouseOut={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-                    onClick={() => alert('계정 설정 페이지로 이동 예정')}>
-                      ⚙️ 계정 설정
-                    </div>
-                    <div style={{
-                      padding: '8px 12px',
-                      fontSize: '0.9rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      cursor: 'pointer',
-                      borderRadius: '8px',
-                    }}
-                    onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#F9FAFB')}
-                    onMouseOut={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-                    onClick={() => alert('구독 관리 페이지로 이동 예정')}>
-                      💳 구독 관리
-                    </div>
-                    <div style={{
-                      padding: '8px 12px',
-                      fontSize: '0.9rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      cursor: 'pointer',
-                      borderRadius: '8px',
-                    }}
-                    onMouseOver={(e) => (e.currentTarget.style.backgroundColor = '#FEE2E2')}
-                    onMouseOut={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-                    onClick={() => signOut()}>
-                      🚪 로그아웃
-                    </div>
+      <header>
+        <div className="top">
+          <a href="/" className="brand">
+            <img src="/mark.svg" alt="" width="35" height="35" />
+            GetCaption
+          </a>
+          <nav>
+            <button className="current" onClick={() => focusSection(editor)}>
+              <LayoutGrid />
+              Studio
+            </button>
+            <button aria-label="Library" onClick={() => open("Library")}>
+              <Folder />
+              Library{saved.length > 0 && <b>{saved.length}</b>}
+            </button>
+          </nav>
+          <div className="utility">
+            <button onClick={() => open("Plans")}>Pricing</button>
+            <button
+              className="guide"
+              aria-label="How it works"
+              onClick={() => open("How it works")}
+            >
+              <BookOpen />
+              <span>How it works</span>
+            </button>
+            <button
+              className="dark"
+              onClick={() => (session ? signOut() : open("Sign in"))}
+            >
+              {session ? "Sign out" : "Sign in"}
+            </button>
+          </div>
+        </div>
+      </header>
+      <main>
+        <section className="hero">
+          <div>
+            <div className="eyebrow">
+              <span />
+              ECOMMERCE COPY STUDIO
+            </div>
+            <h1>
+              One product.
+              <br />
+              <em>Copy that sells.</em>
+            </h1>
+            <p>
+              Turn one product brief into ads, product pages and social posts.
+            </p>
+          </div>
+          <div className="art">
+            <img
+              src="/mascot.webp"
+              alt=""
+              fetchPriority="high"
+              width="960"
+              height="640"
+            />
+          </div>
+        </section>
+        <div className="workspace" ref={editor}>
+          <form className="card composer" onSubmit={generate}>
+            <div className="row between">
+              <h2>
+                <Package />
+                Product details
+              </h2>
+              <div className="row">
+                <select
+                  disabled={busy}
+                  className="lang"
+                  aria-label="Output language"
+                  title="Output language"
+                  {...field("language")}
+                >
+                  <option>English</option>
+                  <option>한국어</option>
+                </select>
+                {ai ? (
+                  <div className="switch">
+                    {["Basic", "AI"].map((t, i) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={useAI === !!i}
+                        onClick={() => setAI(!!i)}
+                      >
+                        {t}
+                      </button>
+                    ))}
                   </div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label="Basic mode"
+                    className="mode"
+                    onClick={() => open("How it works")}
+                  >
+                    Basic mode <Info />
+                  </button>
                 )}
               </div>
-            )}
-          </nav>
-        </header>
-
-        <section style={{
-          flexGrow: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center',
-          padding: '20px'
-        }}>
-          <Image src="/gcWChar_White.svg" alt="GetCaption Logo" width={200} height={0} style={{ height: 'auto', marginBottom: '30px' }} priority />
-
-          <h1 style={{ fontSize: '3rem', fontWeight: 700, marginBottom: '10px' }}>당신의 창의성을 빠르게 현실로,</h1>
-          <h2 style={{ fontSize: '2rem', fontWeight: 400, marginBottom: '40px' }}>
-            <span style={{ fontWeight: 700 }}>GetCaption</span>과 함께.
-          </h2>
-          <h2 style={{ fontSize: '1.6rem', fontWeight: 400, marginBottom: '40px' }}>
-            유튜브 제목, 쇼핑몰 문구, 인스타 캡션 전문 AI 생성기
-          </h2>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '20px', marginBottom: '30px', width: '90%', maxWidth: '600px' }}>
-            <LabeledSelect label="문장 톤" options={toneOptions} value={tone} onChange={setTone} styles={customSelectStyles} />
-            <LabeledSelect label="문장 목적" options={purposeOptions} value={purpose} onChange={setPurpose} styles={customSelectStyles} />
-            <LabeledSelect label="문장 길이" options={lengthOptions} value={length} onChange={setLength} styles={customSelectStyles} />
-
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'start', width: '100%' }}>
-              <label style={{ fontSize: '0.9rem', marginBottom: '4px', marginLeft: '4px' }}>키워드 입력</label>
-              <textarea
-                rows={3}
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="예: 고양이 장난감, 여름 여행"
-                style={{
-                  width: '560px',
-                  padding: '12px 18px',
-                  borderRadius: '10px',
-                  border: '1px solid #ccc',
-                  backgroundColor: invalid ? '#fff5f5' : 'white', // 살짝 붉은 배경
-                  fontSize: '1rem',
-                  color: '#333',
-                  boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-                  resize: 'none',
-                  marginBottom: '10px',
-                  transition: 'all 0.4s ease', // 부드럽게 복원
-                  animation: invalid ? 'shake 0.3s ease' : 'none',
-                }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
-              <button
-                onClick={generateCaptions}
-                disabled={isLimitReached}
-                style={{
-                  padding: '12px 20px',
-                  backgroundColor: isLimitReached ? '#9CA3AF' : '#6366F1',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '10px',
-                  fontWeight: 600,
-                  fontSize: '1rem',
-                  cursor: isLimitReached ? 'not-allowed' : 'pointer',
-                  boxShadow: '0 2px 5px rgba(99,102,241,0.5)',
-                  transition: 'background-color 0.3s'
-                }}>
-                {isLimitReached ? '⛔ 오늘은 더 이상 생성할 수 없어요' : '문구 생성'}
-              </button>
-              </div>
-              {generationCount < 5 && (
-                <p style={{
-                  fontSize: '0.9rem',
-                  color: remaining <= 1 ? '#F87171' : remaining <= 2 ? '#F59E0B' : '#D1D5DB',
-                  marginTop: '8px',
-                  textAlign: 'center'
-                }}>
-                  오늘 남은 횟수: {remaining}/5회
-                </p>
-              )}
-
-              {isLimitReached && (
-                <p style={{
-                  fontSize: '0.9rem',
-                  color: '#F87171',
-                  marginTop: '8px',
-                  textAlign: 'center'
-                }}>
-                  ⛔ 무료 플랜은 하루 5회까지만 생성할 수 있어요
-                </p>
-              )}
             </div>
-          </div>
-          
-          <div style={{ marginTop: '20px', width: '100%', maxWidth: '600px' }}>
-            {captions.map((cap, i) => (
-              <div
-                key={i}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                  padding: '15px 20px',
-                  borderRadius: '10px',
-                  marginBottom: '15px',
-                  backdropFilter: 'blur(4px)',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ textAlign: 'left', flex: 1 }}>{cap}</span>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => copyToClipboard(cap, i)}
-                      style={{
-                        padding: '8px 14px',
-                        backgroundColor: copiedIndex === i ? '#10B981' : '#6366F1',
-                        border: 'none',
-                        borderRadius: '8px',
-                        color: 'white',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        fontSize: '0.85rem',
-                      }}
-                    >
-                      {copiedIndex === i ? '✅ 복사 완료' : '복사'}
-                    </button>
-                    <button
-                      onClick={() => saveCaptionLocally(cap)}
-                      disabled={savedCaptions.includes(cap)}
-                      style={{
-                        padding: '8px 14px',
-                        backgroundColor: savedCaptions.includes(cap) ? '#10B981' : '#F97316',
-                        border: 'none',
-                        borderRadius: '8px',
-                        color: 'white',
-                        fontWeight: '600',
-                        cursor: savedCaptions.includes(cap) ? 'default' : 'pointer',
-                        fontSize: '0.85rem',
-                      }}
-                    >
-                      {savedCaptions.includes(cap) ? '✅ 완료' : '저장'}
+            <fieldset disabled={busy}>
+              <div className="pair">
+                <label>
+                  Product name <i>*</i>
+                  <input
+                    {...field("name")}
+                    required
+                    maxLength="60"
+                    placeholder="e.g. Cloud Tumbler"
+                  />
+                </label>
+                <label>
+                  Category <i>*</i>
+                  <div className="select">
+                    <select {...field("category")} required>
+                      <option value="" disabled>
+                        Select category
+                      </option>
+                      {categories.map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                    <ChevronDown />
+                  </div>
+                </label>
+              </div>
+              <label>
+                Key features <i>*</i>
+                <div className="area">
+                  <textarea
+                    {...field("features")}
+                    required
+                    maxLength="400"
+                    placeholder="What makes it special? List materials, benefits or features, one per line."
+                  />
+                  <small>{product.features.length} / 400</small>
+                </div>
+              </label>
+              <div className="pair">
+                <label>
+                  Target audience <span>Optional</span>
+                  <input
+                    {...field("target")}
+                    maxLength="60"
+                    placeholder="e.g. Iced coffee lovers"
+                  />
+                </label>
+                <label>
+                  Tone of voice
+                  <div className="select">
+                    <select {...field("tone")}>
+                      {tones.map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                    <ChevronDown />
+                  </div>
+                </label>
+              </div>
+              {error && <p role="alert">{error}</p>}
+              <button className="primary">
+                {busy ? (
+                  <>
+                    <LoaderCircle className="spin" />
+                    Writing…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles />
+                    {useAI && !session
+                      ? "Sign in to generate"
+                      : "Generate copy"}
+                    <ArrowRight />
+                  </>
+                )}
+              </button>
+              {useAI && (
+                <small>
+                  5 free AI actions per day{" "}
+                  {remaining != null ? " · " + remaining + " free left" : ""} ·
+                  Brief shared with OpenAI.
+                </small>
+              )}
+            </fieldset>
+          </form>
+          <aside className="card">
+            <h2>
+              <Box />
+              Try an example
+            </h2>
+            <p>Pick a product to explore its copy.</p>
+            <div className="samples">
+              {examples.map((p, i) => (
+                <button
+                  key={p.name}
+                  disabled={busy}
+                  className={"sample s" + i}
+                  onClick={() => loadExample(p)}
+                >
+                  <div>
+                    <small>{p.category}</small>
+                    <strong>{p.name}</strong>
+                    <span>
+                      View copy <ArrowUpRight />
+                    </span>
+                  </div>
+                  <div
+                    className="pic"
+                    style={{ backgroundPosition: i * 50 + "% center" }}
+                  />
+                </button>
+              ))}
+            </div>
+          </aside>
+        </div>
+        {item && (
+          <section className="card output" ref={result}>
+            <div className="row between">
+              <div>
+                <small>
+                  {item.product.category} · {item.source}
+                </small>
+                <h2>{item.product.name}</h2>
+              </div>
+              <div className="row actions">
+                <button onClick={() => copy(publishText(item))}>
+                  <Copy />
+                  Copy all
+                </button>
+                <button onClick={() => download(item)}>
+                  <Download />
+                  TXT
+                </button>
+                <button disabled={busy} className="dark" onClick={save}>
+                  <Save />
+                  Save
+                </button>
+              </div>
+            </div>
+            <div className="tabs">
+              {tabs.map((t, i) => (
+                <button
+                  key={t}
+                  aria-pressed={tab === i}
+                  onClick={() => setTab(i)}
+                >
+                  {t} <b>{groups[i].length}</b>
+                </button>
+              ))}
+            </div>
+            {groups[tab].map((i) => (
+              <article key={i}>
+                <div className="row between">
+                  <label htmlFor={"out" + i}>
+                    <PenLine />
+                    {labels[i]}
+                  </label>
+                  <div className="row actions">
+                    <small>
+                      {item.fields[i].length} / {limits[i]}
+                    </small>
+                    {previous?.[0] === i && (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          setField(...previous);
+                          setPrevious(null);
+                        }}
+                      >
+                        <Undo2 />
+                        Undo
+                      </button>
+                    )}
+                    {ai && (
+                      <button
+                        disabled={busy || !item.fields[i].trim()}
+                        onClick={() => rewrite(i)}
+                      >
+                        <RefreshCw />
+                        Rewrite · 1 credit
+                      </button>
+                    )}
+                    <button onClick={() => copy(item.fields[i])}>
+                      <Copy />
+                      Copy
                     </button>
                   </div>
                 </div>
-              </div>
+                <textarea
+                  id={"out" + i}
+                  rows={i < 3 ? 2 : i === 7 ? 7 : 4}
+                  maxLength={limits[i]}
+                  disabled={busy}
+                  value={item.fields[i]}
+                  onChange={(e) => setField(i, e.target.value)}
+                />
+              </article>
             ))}
-          </div>
-          {captions.length > 0 && (
-            <button
-              onClick={handleBatchRephrase}
-              style={{
-                marginTop: '20px',
-                padding: '12px 20px',
-                backgroundColor: loadingRephrase ? '#9CA3AF' : '#9c990e',
-                color: 'white',
-                border: 'none',
-                borderRadius: '10px',
-                fontWeight: 600,
-                fontSize: '1rem',
-                cursor: loadingRephrase ? 'not-allowed' : 'pointer',
-                boxShadow: '0 2px 5px rgba(0,0,0,0.2)',
-              }}
-              disabled={loadingRephrase}
-            >
-              {loadingRephrase ? '부드럽게 다시 쓰는 중...' : '생성된 문장 모두 부드럽게 다시 쓰기'}
+            <small>
+              Edit any block. Check product claims before publishing and save
+              your changes to the library.
+            </small>
+          </section>
+        )}
+        <footer>
+          <span>© GetCaption</span>
+          <a href="/guide">Seller guide</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <button onClick={() => open("How it works")}>How it works</button>
+          <a href="mailto:getcaption.service@gmail.com">Contact</a>
+        </footer>
+      </main>
+      <dialog
+        ref={dialog}
+        aria-label={panel}
+        onClick={(e) => {
+          if (e.target === dialog.current) close();
+        }}
+      >
+        <div className="modal">
+          <div className="row between">
+            <h2>{panel}</h2>
+            <button onClick={close} aria-label="Close">
+              <X />
             </button>
-          )}
-        </section>
-        {savedCaptions.length > 0 && (
-          <div style={{
-            position: 'fixed',
-            right: '20px',
-            top: '100px',
-            width: '300px',
-            background: '#1F2937',
-            padding: '20px',
-            borderRadius: '12px',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
-            zIndex: 1000,
-          }}>
-            <h3 style={{ fontWeight: 600, fontSize: '1.1rem', marginBottom: '10px' }}>📋 저장된 문장</h3>
-            
-            <ul style={{ listStyle: 'none', padding: 0, marginBottom: '15px' }}>
-              {savedCaptions.map((txt, idx) => (
-                <li key={idx} style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '6px',
-                  fontSize: '0.95rem',
-                  color: '#E5E7EB'
-                }}>
-                  <span style={{ flex: 1 }}>• {txt}</span>
+          </div>
+          {panel === "Plans" ? (
+            <Plans store={store} session={session} login={login} />
+          ) : panel === "Sign in" ? (
+            <>
+              <h3>Welcome to GetCaption</h3>
+              <p>
+                Sign in for AI tools and purchases. Your saved copy stays on
+                this browser.
+              </p>
+              {auth ? (
+                <button className="dark" onClick={login}>
+                  Continue with Google
+                </button>
+              ) : (
+                <p>
+                  Google sign-in is not connected yet. Basic mode works without
+                  an account.
+                </p>
+              )}
+              <p>
+                <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
+              </p>
+              <button className="primary" onClick={close}>
+                Continue with Basic
+              </button>
+            </>
+          ) : panel === "Library" ? (
+            <>
+              <p>
+                Stored only in this browser. Avoid saving private data on shared
+                devices.
+              </p>
+              <input
+                placeholder="Search products"
+                aria-label="Search products"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {!found.length && (
+                <p>{query ? "No matches." : "No saved copy yet."}</p>
+              )}
+              {found.map((x) => (
+                <div className="entry row between" key={x.id}>
                   <button
-                    onClick={() => removeSavedCaption(idx)}
-                    style={{
-                      marginLeft: '8px',
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#F87171',
-                      cursor: 'pointer',
-                      fontSize: '1rem',
+                    disabled={busy}
+                    onClick={() => {
+                      close();
+                      setProduct(x.product);
+                      show(x);
                     }}
                   >
-                    ✖
+                    {x.product.name}
+                    <small>
+                      {new Date(x.id).toLocaleDateString("en-US")} ·{" "}
+                      {x.product.tone}
+                    </small>
                   </button>
-                </li>
+                  <button
+                    aria-label="Remove saved set"
+                    onClick={() => {
+                      if (confirm("Remove this set from your library?"))
+                        persist(saved.filter((y) => y.id !== x.id));
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
               ))}
-            </ul>
-
-            <div style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'stretch',
-              gap: '10px',
-              marginTop: '15px'
-            }}>
-              <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                gap: '10px'
-              }}>
-                <button
-                  onClick={() => setDownloadType('txt')}
-                  style={{
-                    flex: 1,
-                    padding: '6px 10px',
-                    backgroundColor: downloadType === 'txt' ? '#3B82F6' : '#374151',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    fontSize: '0.85rem'
-                  }}
-                >
-                  .txt
-                </button>
-                <button
-                  onClick={() => setDownloadType('csv')}
-                  style={{
-                    flex: 1,
-                    padding: '6px 10px',
-                    backgroundColor: downloadType === 'csv' ? '#3B82F6' : '#374151',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    fontSize: '0.85rem'
-                  }}
-                >
-                  .csv
-                </button>
-              </div>
-              <button
-                onClick={handleCopyAll}
-                style={{
-                  padding: '8px 12px',
-                  background: '#4B5563',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}>
-                📋 전체 복사
+            </>
+          ) : (
+            <>
+              <h3>1. Introduce your product</h3>
+              <p>
+                Add one fact per line, choose a tone and pick an output
+                language. An example replaces the current brief and results.
+              </p>
+              <h3>2. Choose your copy</h3>
+              <p>
+                Basic mode uses local templates.{" "}
+                {ai
+                  ? "AI sends your brief to OpenAI. The daily limit includes rewrites and failed AI attempts."
+                  : "AI is currently offline."}{" "}
+                Check every claim before publishing.
+              </p>
+              <h3>3. Save or export</h3>
+              <p>
+                Save before switching products. Your library is local to this
+                browser. Export a TXT file to keep a backup.
+              </p>
+              <button className="primary" onClick={close}>
+                Get started <ArrowRight />
               </button>
-              <button onClick={handleDownload} style={{
-                padding: '8px 12px',
-                background: '#10B981',
-                color: 'white',
-                border: 'none',
-                borderRadius: '8px',
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}>
-                📥 다운로드
-              </button>
-
-              <button
-                onClick={clearSavedCaptions}
-                style={{
-                  padding: '8px 12px',
-                  background: '#EF4444',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                🗑️ 전체 삭제
-              </button>
-            </div>
-          </div>
-        )}
-
-        {loginModalOpen && (
-          <div style={{
-            position: 'fixed',
-            top: 0, left: 0, right: 0, bottom: 0,
-            background: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            zIndex: 9999,
-          }}>
-            <div style={{
-              background: 'white',
-              borderRadius: '16px',
-              padding: '40px 30px',
-              width: '360px',
-              textAlign: 'center',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center'
-            }}>
-              <img
-                src="/gcWChar.svg"
-                alt="GetCaption Logo"
-                style={{
-                  width: '75%', // ✅ 고정
-                  height: '60px',
-                  marginBottom: '20px'
-                }}
-              />
-
-              <h2 style={{
-                fontSize: '1.2rem',
-                color: '#4B5563',
-                fontWeight: 700,
-                marginBottom: '30px'
-              }}>
-                로그인하여 혜택 늘리기
-              </h2>
-
-              <button
-                onClick={() => signIn('google')}
-                onMouseEnter={() => setIsHoveringGoogle(true)}
-                onMouseLeave={() => setIsHoveringGoogle(false)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: isHoveringGoogle ? '#f1f3f4' : '#fff',
-                  color: '#3C4043',
-                  padding: '10px 16px',
-                  borderRadius: '6px',
-                  border: '1px solid #dadce0',
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  fontFamily: 'Roboto, sans-serif',
-                  cursor: 'pointer',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
-                  width: '100%',
-                  maxWidth: '280px',
-                  transition: 'background-color 0.2s ease-in-out'
-                }}
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 48 48"
-                  style={{ width: '20px', height: '20px', marginRight: '10px' }}
-                >
-                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-                  <path fill="none" d="M0 0h48v48H0z"/>
-                </svg>
-                Google 계정으로 로그인
-              </button>
-
-              <button
-                onClick={() => setLoginModalOpen(false)}
-                style={{
-                  background: 'transparent',
-                  color: '#6B7280',
-                  fontSize: '0.85rem',
-                  border: 'none',
-                  cursor: 'pointer',
-                  marginTop: '10px'
-                }}
-              >
-                닫기
-              </button>
-            </div>
-          </div>
-        )}
-      </main>
-
-        
-      <style jsx global>{`
-        @keyframes shake {
-          0% { transform: translateX(0); }
-          25% { transform: translateX(-5px); }
-          50% { transform: translateX(5px); }
-          75% { transform: translateX(-5px); }
-          100% { transform: translateX(0); }
-        }
-        @keyframes fadeOut {
-          0% { opacity: 1; transform: translateX(0); }
-          100% { opacity: 0; transform: translateX(20px); }
-        }
-      `}</style>
+            </>
+          )}
+        </div>
+      </dialog>
+      {message && (
+        <div role="status" className="toast">
+          {message}
+        </div>
+      )}
     </>
   );
-  
 }
-

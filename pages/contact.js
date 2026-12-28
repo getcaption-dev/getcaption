@@ -1,20 +1,11 @@
-import Head from 'next/head';
-import Link from 'next/link';
-
 export default function Contact() {
   return (
-    <div>
-      <Head>
-        <title>Contact - GetCaption</title>
-      </Head>
-
-      <main style={{ textAlign: 'center', padding: '50px' }}>
-        <h1>Contact Us</h1>
-        <p>Email: getcaption.service@gmail.com</p>
-        <nav style={{ marginTop: '30px' }}>
-          <Link href="/">Home</Link> | <Link href="/about">About</Link>
-        </nav>
-      </main>
-    </div>
+    <main className="legal card">
+      <a href="/">← GetCaption</a>
+      <h1>Contact</h1>
+      <a href="mailto:getcaption.service@gmail.com">
+        getcaption.service@gmail.com
+      </a>
+    </main>
   );
 }

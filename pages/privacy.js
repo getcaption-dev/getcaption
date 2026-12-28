@@ -1,0 +1,53 @@
+import Head from "next/head";
+export default function Privacy() {
+  return (
+    <main className="legal card">
+      <Head>
+        <title>Privacy | GetCaption</title>
+      </Head>
+      <a href="/">← GetCaption</a>
+      <h1>Privacy</h1>
+      <h3>Product details</h3>
+      <p>
+        Basic mode builds copy in your browser. Saving a set uses local storage
+        on this device. Anyone using this browser profile can see saved sets.
+        Remove them from Library or clear site data. Signing out does not remove
+        them.
+      </p>
+      <h3>Accounts & services</h3>
+      <p>
+        Google sign-in uses your profile, email and account identifier to create
+        a session. Session cookies keep you signed in. Vercel hosts the site and
+        can process request metadata, including IP addresses. AI requests send
+        the brief or selected text to OpenAI. Leave out confidential and
+        personal data. Catalog uploads are processed on our server for the
+        export and are not saved to our database.
+      </p>
+      <h3>Usage & purchases</h3>
+      <p>
+        We use Supabase for daily counts under a pseudonymous account
+        identifier. Counts older than seven days are removed on the next
+        successful reservation. Lemon Squeezy handles checkout. We retain order
+        identifiers, account references and refund status to verify access. We
+        do not collect card numbers.
+      </p>
+      <h3>Ads</h3>
+      <p>
+        Where enabled, Google AdSense and its partners may use cookies or device
+        information for advertising and measurement. See{" "}
+        <a href="https://policies.google.com/technologies/partner-sites">
+          Google’s data practices
+        </a>
+        . Use the consent controls where available.
+      </p>
+      <h3>Contact</h3>
+      <p>
+        For access or deletion requests contact{" "}
+        <a href="mailto:getcaption.service@gmail.com">
+          getcaption.service@gmail.com
+        </a>
+        .
+      </p>
+    </main>
+  );
+}

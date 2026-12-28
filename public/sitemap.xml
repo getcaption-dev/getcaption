@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://getcaption.ai/</loc>
-    <priority>1.0</priority>
-  </url>
+<url><loc>https://www.getcaption.ai/</loc></url>
+<url><loc>https://www.getcaption.ai/guide</loc></url>
+<url><loc>https://www.getcaption.ai/about</loc></url>
+<url><loc>https://www.getcaption.ai/contact</loc></url>
+<url><loc>https://www.getcaption.ai/terms</loc></url>
+<url><loc>https://www.getcaption.ai/privacy</loc></url>
 </urlset>
