@@ -1,3 +1,4 @@
+import { tiers, money, products } from "../lib/plans.mjs";
 import { useState, useEffect } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { toCsv, parseCatalog } from "../lib/csv.mjs";
@@ -12,49 +13,46 @@ function save(csv, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-export default function Plans({ store, session, login }) {
-  const [pro, setPro] = useState(false);
+export default function Plans({ store, session, login, ai, account, refresh }) {
+  const [annual, setAnnual] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState([]);
-  async function access() {
-    try {
-      const r = await fetch("/api/billing/access");
-      if (!r.ok) throw Error();
-      const ok = (await r.json()).pro;
-      setPro(ok);
-      setMessage(
-        ok
-          ? "Your catalog tools are ready."
-          : "No upgrade found yet. After payment, check again shortly.",
-      );
-    } catch {
-      setMessage("Unable to verify your purchase. Please retry.");
-    }
-  }
-  useEffect(() => {
-    if (store && session) access();
-  }, [store, session]);
-  async function run() {
+  const plan = account?.plan || "free",
+    pro = plan !== "free";
+  const available = store && ai;
+  const tier = tiers[plan];
+  const ask = (title) =>
+    "mailto:getcaption.service@gmail.com?subject=" +
+    encodeURIComponent("GetCaption inquiry — " + title) +
+    "&body=" +
+    encodeURIComponent(
+      "Please let me know when " + title + " is available. My catalog size: ",
+    );
+  async function run(action, sku) {
     if (!session) return login();
     setBusy(true);
     try {
-      const res = await fetch("/api/billing/" + (pro ? "batch" : "checkout"), {
+      const r = await fetch("/api/billing/" + action, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pro ? rows : {}),
+        body: JSON.stringify(action === "batch" ? rows : { sku }),
       });
-      if (res.status === 409) return await access();
-      if (!res.ok) throw Error();
-      const d = await res.json();
-      if (!pro) location.assign(d.url);
-      else {
-        save(toCsv(rows, d.data), "getcaption-catalog.csv");
-        setMessage(rows.length + " products exported.");
+      if (r.status === 409) {
+        await refresh();
+        return setMessage(
+          "You already have a subscription. Open billing to manage it.",
+        );
       }
+      if (!r.ok) throw Error();
+      const data = await r.json();
+      if (action === "batch") {
+        save(toCsv(rows, data.data), "getcaption-catalog.csv");
+        setMessage(rows.length + " products exported.");
+      } else location.assign(data.url);
     } catch {
       setMessage(
-        "Could not complete this step. Check your account or contact support.",
+        "Could not complete this step. Please try again or contact support.",
       );
     } finally {
       setBusy(false);
@@ -66,8 +64,8 @@ export default function Plans({ store, session, login }) {
     setRows([]);
     if (!file) return;
     try {
-      if (file.size > 240000) throw Error("Choose a file below 240 KB.");
-      const values = parseCatalog(await file.text());
+      if (file.size > 1200000) throw Error("Choose a file below 1.2 MB.");
+      const values = parseCatalog(await file.text(), pro ? tier.rows : 500);
       setRows(values);
       setMessage(
         values.length +
@@ -79,26 +77,163 @@ export default function Plans({ store, session, login }) {
       setMessage(e.message);
     }
   }
+
   return (
     <>
-      <h3>Studio · Free</h3>
+      <div className="priceTop">
+        <div>
+          <strong>{tier.name} plan</strong>
+          {account && (
+            <p>
+              {account.remaining} included AI actions left · {account.credits}{" "}
+              extra credits
+            </p>
+          )}
+        </div>
+        <div className="switch">
+          {["Monthly", "Annual −20%"].map((s, i) => (
+            <button
+              key={s}
+              aria-pressed={annual === !!i}
+              onClick={() => setAnnual(!!i)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!available && (
+        <p className="inactive">
+          Checkout is not open yet. {ai ? "" : "AI is offline. "}Email inquiries
+          are free. No payment is taken.
+        </p>
+      )}
+      {store === "test" && (
+        <p className="inactive">Test store · No real payments</p>
+      )}
+      <div className="prices">
+        {Object.entries(tiers).map(([id, t]) => {
+          const sku = id + (annual ? "_year" : "_month"),
+            amount = annual ? t.annual : t.monthly;
+          const label =
+            t.name +
+            " " +
+            money(amount) +
+            (annual ? " per year" : " per month");
+          return (
+            <section className={"tier " + id} key={id}>
+              <h3>{t.name}</h3>
+              <strong>{amount ? money(amount) : "$0"}</strong>{" "}
+              {amount > 0 && <small>/{annual ? "year" : "mo"}</small>}
+              <p>
+                {!amount
+                  ? "No card needed"
+                  : annual
+                    ? money(Math.round(amount / 12)) + "/mo equivalent"
+                    : "Billed monthly"}
+              </p>
+              <ul>
+                <li>
+                  {t.limit.toLocaleString("en-US")} AI actions /{" "}
+                  {amount ? "month" : "day"}
+                </li>
+                <li>{t.rows} products per CSV</li>
+                <li>
+                  {amount ? t.voices + " brand voices" : "Basic templates"}
+                </li>
+                <li>{amount ? "6 AI languages" : "English & Korean"}</li>
+                <li>{amount ? "Advanced AI · Ad-free" : "Standard AI"}</li>
+              </ul>
+              {plan === id ? (
+                <span className="selectedPlan">Current plan</span>
+              ) : !amount ? (
+                <small>Free for everyone</small>
+              ) : account?.manage ? (
+                <small>Manage in billing</small>
+              ) : available ? (
+                <button
+                  className="dark"
+                  disabled={busy}
+                  onClick={() => run("checkout", sku)}
+                >
+                  {session ? "Choose " + t.name : "Sign in to choose"}
+                </button>
+              ) : (
+                <a className="dark" href={ask(label)}>
+                  Ask about {t.name}
+                </a>
+              )}
+            </section>
+          );
+        })}
+      </div>
+      <div className="pack">
+        <div>
+          <strong>100 extra AI credits · $4.99</strong>
+          <small>One-time purchase. Used after your included actions.</small>
+        </div>
+        {available ? (
+          <button
+            className="dark"
+            disabled={busy}
+            onClick={() => run("checkout", "credits")}
+          >
+            Buy credits
+          </button>
+        ) : (
+          <a href={ask("100 credits for " + money(products.credits))}>
+            Ask about credits →
+          </a>
+        )}
+      </div>
+      {account?.manage && (
+        <>
+          <button
+            className="dark"
+            disabled={busy}
+            onClick={() => run("portal")}
+          >
+            Manage or cancel subscription
+          </button>
+          <p>
+            {account.state}
+            {account.until
+              ? " · Current period ends " +
+                new Date(account.until).toLocaleDateString("en-US")
+              : ""}
+          </p>
+        </>
+      )}
+      {store && session && (
+        <button
+          onClick={async () =>
+            setMessage(
+              (await refresh())
+                ? "Updated billing status."
+                : "Unable to refresh billing status.",
+            )
+          }
+        >
+          Refresh purchases
+        </button>
+      )}
       <p>
-        Create and edit one product at a time, save in this browser and export
-        text.
+        USD before taxes. Subscriptions renew automatically. Cancel through
+        billing. AI allowances reset at midnight in Korea, daily on Free and on
+        the first of each month on paid plans. Rewrites and provider failures
+        count. Shared capacity limits apply.
       </p>
-      <h3>
-        <FileSpreadsheet /> Catalog Pro · $19 USD once
-      </h3>
-      <p>
-        Turn up to 100 products per CSV into nine copy fields each. Uses Basic
-        templates, not AI credits. No subscription. Taxes may apply.
-      </p>
-      <button onClick={() => save(toCsv(), "getcaption-sample.csv")}>
-        <Download />
-        Download CSV template
-      </button>
-      {!pro && (
+      <details open>
+        <summary>Catalog tools · Basic templates</summary>
         <p>
+          Use the CSV template with English or Korean product facts. CSV exports
+          use templates and cost no AI credits.
+        </p>
+        <div className="row actions">
+          <button onClick={() => save(toCsv(), "getcaption-sample.csv")}>
+            <Download />
+            Download CSV template
+          </button>
           <button
             onClick={() =>
               save(
@@ -110,79 +245,50 @@ export default function Plans({ store, session, login }) {
             <FileSpreadsheet />
             See sample output
           </button>
-        </p>
-      )}
-      {!pro && (
+        </div>
         <div className="trial">
           <label>
-            Try your own CSV · 3 rows free
+            {pro
+              ? "Export up to " + tier.rows + " products"
+              : "Try your own CSV · 3 rows free"}
             <input type="file" accept=".csv" onChange={importFile} />
           </label>
-          <small>Use the template above. Preview stays on this device.</small>
-          {rows.length > 0 && (
-            <button
-              className="dark"
-              onClick={() => {
-                const sample = rows.slice(0, 3);
-                save(toCsv(sample, sample.map(draft)), "getcaption-trial.csv");
-              }}
-            >
-              Export first {Math.min(rows.length, 3)}{" "}
-              {rows.length === 1 ? "product" : "products"}
-            </button>
-          )}
-        </div>
-      )}
-      <p role="status">{message}</p>
-      {pro && (
-        <>
-          <p>
-            Categories — {categories.join(", ")}.<br />
-            Tones — {tones.join(", ")}.<br />
-            Languages — English, 한국어. Product rows go to the server only for
-            export.
-          </p>
-          <input
-            aria-label="Upload catalog"
-            type="file"
-            accept=".csv"
-            onChange={importFile}
-          />
-        </>
-      )}
-      {store ? (
-        <button
-          className="primary"
-          disabled={busy || (pro && !rows.length)}
-          onClick={run}
-        >
-          {pro
-            ? "Export catalog"
-            : !session
-              ? "Sign in to continue"
-              : store === "test"
-                ? "Open test checkout"
-                : "Continue to Lemon Squeezy"}
-        </button>
-      ) : (
-        <div className="interest">
-          <a
-            className="primary"
-            href="mailto:getcaption.service@gmail.com?subject=Catalog%20Pro%20purchase%20inquiry&amp;body=I%27m%20interested%20in%20Catalog%20Pro%20at%20%2419%20USD.%20Please%20let%20me%20know%20when%20I%20can%20buy%20it.%0A%0AMy%20catalog%20size%3A%20"
-          >
-            Ask about Catalog Pro · $19
-          </a>
           <small>
-            Checkout is not open yet. Opens your email app. Send your inquiry to
-            getcaption.service@gmail.com. No payment required.
+            {pro
+              ? "Rows go to the server for export only."
+              : "The preview stays on your device."}
           </small>
+          {!!rows.length &&
+            (pro ? (
+              <button
+                className="dark"
+                disabled={busy}
+                onClick={() => run("batch")}
+              >
+                Export catalog
+              </button>
+            ) : (
+              <button
+                className="dark"
+                onClick={() => {
+                  const sample = rows.slice(0, 3);
+                  save(
+                    toCsv(sample, sample.map(draft)),
+                    "getcaption-trial.csv",
+                  );
+                }}
+              >
+                Export first {Math.min(3, rows.length)} products
+              </button>
+            ))}
         </div>
-      )}
-      {store && session && !pro && (
-        <button onClick={access}>Refresh purchase status</button>
-      )}
-      {store === "test" && <p>Test store · No live purchases</p>}
-      <a href="/terms">Terms & refunds</a>
+        <small>
+          Categories — {categories.join(", ")}. Tones — {tones.join(", ")}.
+        </small>
+      </details>
+      <p role="status">{message}</p>
+      <a href="/terms">Terms & refunds</a> ·{" "}
+      <a href="mailto:getcaption.service@gmail.com">Contact support</a>
     </>
   );
 }

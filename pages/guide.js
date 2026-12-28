@@ -1,6 +1,23 @@
 import Head from "next/head";
 import Ad from "../components/Ad";
-export default function Guide() {
+export async function getServerSideProps({ req, res }) {
+  res.setHeader("Cache-Control", "private,no-store");
+  try {
+    const { authReady, authOptions } = await import("../lib/auth");
+    const { getServerSession } = await import("next-auth/next");
+    const { membership } = await import("../lib/commerce.mjs");
+    const session = authReady()
+      ? await getServerSession(req, res, authOptions)
+      : null;
+    const show =
+      !session ||
+      (await membership(session.user.id, process.env)).plan === "free";
+    return { props: { show } };
+  } catch {
+    return { props: { show: false } };
+  }
+}
+export default function Guide({ show = true }) {
   return (
     <main className="legal card">
       <Head>
@@ -74,17 +91,21 @@ export default function Guide() {
         next version.
       </p>
       <a href="/">Try these examples in the studio →</a>
-      <Ad />
-      <section className="notice">
-        <strong>Reach online sellers</strong>
-        <p>
-          For sponsorship inquiries, include your brand, product and preferred
-          dates.
-        </p>
-        <a href="mailto:getcaption.service@gmail.com?subject=GetCaption%20seller%20guide%20sponsorship">
-          Ask about sponsoring this guide →
-        </a>
-      </section>
+      {show && (
+        <>
+          <Ad />
+          <section className="notice">
+            <strong>Reach online sellers</strong>
+            <p>
+              For sponsorship inquiries, include your brand, product and
+              preferred dates.
+            </p>
+            <a href="mailto:getcaption.service@gmail.com?subject=GetCaption%20seller%20guide%20sponsorship">
+              Ask about sponsoring this guide →
+            </a>
+          </section>
+        </>
+      )}
       <footer>
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>

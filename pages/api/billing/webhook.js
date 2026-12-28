@@ -23,7 +23,7 @@ export default async function handler(req, res) {
   }
   if (!order) return res.status(204).end();
   try {
-    if (await rpc("gc_record_order", order, process.env))
+    if (await rpc("gc_event", { p: order }, process.env))
       return res.status(200).json({ ok: true });
   } catch {}
   return res.status(503).end();

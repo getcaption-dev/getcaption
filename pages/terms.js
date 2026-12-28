@@ -15,17 +15,28 @@ export default function Terms() {
       </p>
       <h3>Studio</h3>
       <p>
-        Basic templates are free. AI is optional, capacity limited and may be
-        unavailable. Up to five AI attempts per signed-in account per Korean
-        calendar day, including rewrites and provider errors. Saved work stays
-        in your browser. Export a backup.
+        Basic templates are free and unlimited. Sign in for AI when enabled.
+        Each generation and rewrite uses one action, including provider failures
+        after reservation. All plans share a service capacity of 100 requests
+        per Korean calendar day. Brand voices and saved projects stay on this
+        browser.
       </p>
-      <h3>Catalog Pro</h3>
+      <h3>Plans &amp; renewal</h3>
       <p>
-        When available, a single purchase unlocks template-based CSV export for
-        your Google account, up to 100 products per file. No recurring fees or
-        additional AI credits. The final price and applicable taxes appear at
-        checkout. Lemon Squeezy processes the sale. Keep your order receipt.
+        Free includes 3 AI actions daily. Pro includes 300 per calendar month
+        for $9.99 monthly or $95.90 annually. Business includes 1,500 per
+        calendar month for $29.99 monthly or $287.90 annually. Allowances reset
+        at midnight in Korea and do not roll over. Annual plans reset on the
+        first day of every month too. CSV export uses templates and is limited
+        to 3, 100 or 500 products per file, respectively.
+      </p>
+      <p>
+        When available, subscriptions automatically renew at the selected
+        interval until cancelled in the billing portal. Cancellation keeps
+        access through the paid period. Extra packs cost $4.99 for 100 actions,
+        do not renew, and are used only after included actions run out. Extra
+        credits carry over. Amounts are in USD before applicable tax. Lemon
+        Squeezy processes payments. Keep your receipt.
       </p>
       <h3>Refunds and support</h3>
       <p>

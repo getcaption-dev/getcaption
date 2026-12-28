@@ -26,10 +26,11 @@ export default function Privacy() {
       <h3>Usage & purchases</h3>
       <p>
         We use Supabase for daily counts under a pseudonymous account
-        identifier. Counts older than seven days are removed on the next
-        successful reservation. Lemon Squeezy handles checkout. We retain order
-        identifiers, account references and refund status to verify access. We
-        do not collect card numbers.
+        identifier. Current allowance counters, credit balances and subscription
+        records are retained to administer your account. Brand voices are stored
+        in this browser and included in AI requests when selected. Lemon Squeezy
+        handles checkout. We retain order identifiers, account references and
+        refund status to verify access. We do not collect card numbers.
       </p>
       <h3>Ads</h3>
       <p>

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { handle } from "../lib/gate.mjs";
 
 const env = {
+  ACCOUNT_SECRET: "k".repeat(32),
   OPENAI_API_KEY: "test",
   AI_ENABLED: "true",
   SUPABASE_SECRET_KEY: "test",
@@ -25,7 +26,7 @@ const req = {
 async function run(
   mode = "generate",
   change = {},
-  answer = { status: "ok", remaining: 4 },
+  answer = { status: "ok", remaining: 2 },
   user = "1",
   e = env,
   fail = false,
@@ -51,9 +52,15 @@ async function run(
       calls.push(url);
       if (url.includes("supabase")) {
         assert.equal(JSON.parse(options.body).p_reserve, mode !== "usage");
-        return Response.json(answer);
+        return Response.json(
+          answer ? { plan: "free", credits: 0, ...answer } : null,
+        );
       }
       if (fail) throw Error("private");
+      assert.equal(
+        JSON.parse(options.body).model,
+        answer.plan === "pro" ? "gpt-4.1" : "gpt-4o-mini",
+      );
       return Response.json({
         choices: [
           { message: { content: mode === "generate" ? "a\nb\nc" : "a" } },
@@ -105,32 +112,68 @@ for (const mode of ["generate", "rephrase"]) {
       const bad = await run(mode, {}, undefined, "1", env, true);
       assert.equal(bad.code, 502);
       assert.equal(bad.calls.length, 2);
-      assert.equal(bad.data.remaining, 4);
+      assert.equal(bad.data.remaining, 2);
       assert.ok(!bad.data.error.includes("private"));
     },
   );
 }
 test("usage read never invokes AI", async () =>
   assert.equal((await run("usage", { method: "GET" })).calls.length, 1));
-test("Postgres migration, privilege isolation, account, cooldown, day rollover and global ceiling", async () => {
+
+test("advanced model follows server membership only", async () => {
+  const r = await run(
+    "generate",
+    {},
+    { plan: "pro", remaining: 299, status: "ok" },
+  );
+  assert.equal(r.data.plan, "pro");
+  assert.equal(
+    (await run("generate", { body: { ...req.body, plan: "business" } })).code,
+    400,
+  );
+});
+test("SQL limits, paid periods, refunds, credit priority and roles", async () => {
   const db = await PGlite.create();
+  const actor = "a".repeat(64);
   try {
     await db.exec(
-      "create role anon; create role authenticated; create role service_role; create table public.caption_usage(id int); grant all on public.caption_usage to anon",
+      "create role anon;create role authenticated;create role service_role;create table public.caption_usage(id int); grant all on public.caption_usage to anon",
     );
-    const sql = await readFile("db/quota.sql", "utf8");
-    await db.exec(sql);
-    await db.exec(sql);
-    const call = async (i, reserve = true) =>
+    for (const file of ["quota", "orders"]) {
+      const sql = await readFile("db/" + file + ".sql", "utf8");
+      await db.exec(sql);
+      await db.exec(sql);
+    }
+    const check = async (
+      reserve = false,
+      premium = false,
+      env = "test",
+      user = actor,
+    ) =>
       (
-        await db.query("select public.gc_quota($1,$2) as q", [
-          i.toString(16).padStart(64, "0"),
+        await db.query("select public.gc_membership($1,$2,$3,$4) as q", [
+          user,
+          env,
           reserve,
+          premium,
         ])
       ).rows[0].q;
+    const event = (p) =>
+      db.query("select public.gc_event($1)", [
+        JSON.stringify({
+          env: "test",
+          actor,
+          order: "1",
+          kind: "order",
+          sku: "pro_month",
+          refund: false,
+          ...p,
+        }),
+      ]);
     for (const role of ["anon", "authenticated"]) {
       await db.exec("set role " + role);
-      await assert.rejects(call(1), /permission denied/);
+      await assert.rejects(check(), /permission denied/);
+      await assert.rejects(event({}), /permission denied/);
       await assert.rejects(
         db.query("select * from caption_usage"),
         /permission denied/,
@@ -138,18 +181,60 @@ test("Postgres migration, privilege isolation, account, cooldown, day rollover a
       await db.exec("reset role");
     }
     await db.exec("set role service_role");
-    assert.equal((await call(1, false)).remaining, 5);
-    assert.equal((await call(1)).remaining, 4);
-    assert.equal((await call(1)).status, "wait");
-    await db.exec("reset role; update gc_private.usage_day set calls=5");
-    assert.equal((await call(1)).status, "daily");
-    await db.exec("update gc_private.usage_day set day=day-1");
-    assert.equal((await call(1)).remaining, 4);
+    assert.equal((await check(true, true)).status, "upgrade");
+    assert.equal((await check(true)).remaining, 2);
+    assert.equal((await check(true)).status, "wait");
     await db.exec(
-      "update gc_private.usage_day set calls=98 where actor='global'",
+      "reset role;update gc_private.meters set recent=null,free_used=3",
     );
+    assert.equal((await check(true)).status, "daily");
+    await db.exec("update gc_private.meters set day=day-1");
+    assert.equal((await check()).remaining, 3);
+    const date = (days) => new Date(Date.now() + 86400000 * days).toISOString();
+    const sub = {
+      sub: "22",
+      kind: "subscription",
+      state: "active",
+      until: date(20),
+      changed: date(-5),
+    };
+    await event(sub);
+    assert.equal((await check()).plan, "free");
+    await event({});
+    await event({});
+    assert.equal((await check(true)).remaining, 299);
+    assert.equal((await check(false, false, "live")).plan, "free");
+    await db.exec("update gc_private.meters set paid_used=300,recent=null");
+    assert.equal((await check(true)).status, "monthly");
+    const pack = { order: "2", sku: "credits" };
+    await event(pack);
+    await event(pack);
+    assert.equal((await check(true)).credits, 99);
+    await db.exec("update gc_private.meters set month=month-1,recent=null");
+    assert.equal((await check(true)).credits, 99);
+    assert.equal((await check()).remaining, 299);
+    await event({ ...pack, refund: true });
+    await event(pack);
+    assert.equal((await check()).credits, 0);
+    await event({
+      ...sub,
+      sku: "business_year",
+      state: "cancelled",
+      changed: date(-3),
+    });
+    await event(sub);
+    assert.equal((await check()).remaining, 1499);
+    await event({ ...sub, state: "expired", changed: date(-2) });
+    assert.equal((await check()).plan, "free");
+    await event({ ...sub, state: "active", changed: date(-1) });
+    await event({ refund: true });
+    await event({});
+    assert.equal((await check()).plan, "free");
+    await db.exec("update gc_private.usage_day set calls=98");
     const last = await Promise.all(
-      Array.from({ length: 10 }, (_, i) => call(i + 2)),
+      Array.from({ length: 10 }, (_, i) =>
+        check(true, false, "test", String(i).repeat(64)),
+      ),
     );
     assert.equal(last.filter((x) => x.status === "ok").length, 2);
     assert.equal(last.filter((x) => x.status === "global").length, 8);

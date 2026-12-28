@@ -1014,3 +1014,135 @@ dialog::backdrop {
 .batch-promo strong {
   font-size: 18px;
 }
+
+dialog[aria-label="Plans"] {
+  width: min(930px, 95vw);
+}
+.prices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 18px 0;
+}
+.tier {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.tier.pro {
+  background: #fff5ee;
+  border-color: #ff8c59;
+}
+.tier h3 {
+  margin: 0 0 14px;
+  font-size: 21px;
+}
+.tier strong {
+  font-size: 30px;
+  letter-spacing: -1.5px;
+}
+.prices .tier p {
+  font-size: 13px;
+  margin: 4px 0;
+}
+.tier ul {
+  list-style: none;
+  padding: 0;
+  line-height: 2.05;
+  font-size: 14px;
+}
+.tier li:before {
+  content: "✓";
+  color: #d94910;
+  margin-right: 7px;
+}
+.tier .dark,
+.selectedPlan,
+.tier > small:last-child {
+  margin-top: auto;
+  width: 100%;
+  text-align: center;
+}
+.modal .tier .dark {
+  color: white;
+}
+.tier.pro .dark {
+  background: #da470d;
+}
+.selectedPlan {
+  padding: 12px;
+  background: #f1f1ee;
+  border-radius: 10px;
+}
+.pack,
+.priceTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.pack {
+  background: #faf8f4;
+  padding: 15px;
+  border-radius: 12px;
+}
+.pack small {
+  display: block;
+  margin-top: 5px;
+}
+.inactive,
+.priceTop p,
+.pack + p {
+  font-size: 13px;
+}
+.modal details summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.modal details .row,
+.trial .row {
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.modal details .trial {
+  margin-bottom: 12px;
+}
+@media (max-width: 740px) {
+  .prices {
+    grid-template-columns: 1fr;
+  }
+  .tier {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .tier ul,
+  .tier p,
+  .tier .dark,
+  .tier .selectedPlan,
+  .tier small {
+    grid-column: 1/-1;
+  }
+  .tier h3 {
+    margin: 0;
+  }
+  .tier strong {
+    font-size: 25px;
+  }
+  .tier ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+  }
+  .priceTop {
+    gap: 6px;
+  }
+  .tier > small:not(:last-child) {
+    text-align: right;
+  }
+}

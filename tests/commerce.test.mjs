@@ -16,7 +16,11 @@ import { limits, labels } from "../lib/options.mjs";
 import { handle } from "../lib/gate.mjs";
 const e = {
   LEMON_STORE_ID: "9",
-  LEMON_VARIANT_ID: "123",
+  LEMON_PRO_MONTH_ID: "123",
+  LEMON_PRO_YEAR_ID: "124",
+  LEMON_BUSINESS_MONTH_ID: "125",
+  LEMON_BUSINESS_YEAR_ID: "126",
+  LEMON_CREDITS_ID: "127",
   LEMON_API_KEY: "fixture",
   LEMON_WEBHOOK_SECRET: "k".repeat(32),
   ACCOUNT_SECRET: "a".repeat(32),
@@ -26,7 +30,8 @@ const e = {
   NEXTAUTH_URL: "https://shop.example",
 };
 const actor = actorFor("abc", e);
-const custom = checkoutPayload(actor, e).data.attributes.checkout_data.custom;
+const custom = checkoutPayload(actor, e, "pro_month").data.attributes
+  .checkout_data.custom;
 const event = {
   meta: { event_name: "order_created", custom_data: custom },
   data: {
@@ -37,11 +42,11 @@ const event = {
       refunded: false,
       currency: "USD",
       store_id: 9,
-      total: 1900,
-      subtotal: 1900,
+      total: 999,
+      subtotal: 999,
       discount_total: 0,
       test_mode: true,
-      first_order_item: { variant_id: 123, price: 1900, quantity: 1 },
+      first_order_item: { variant_id: 123, price: 999, quantity: 1 },
     },
   },
 };
@@ -56,15 +61,18 @@ function verify(data, env = e) {
 test("checkout binds user, store, SKU and price and rejects a foreign redirect", async () => {
   assert.equal(configured(e), true);
   assert.equal(configured({ ...e, STORE_MODE: "off" }), false);
-  assert.equal(checkoutPayload(actor, e).data.attributes.custom_price, 1900);
+  assert.equal(
+    checkoutPayload(actor, e, "pro_month").data.attributes.custom_price,
+    999,
+  );
   await assert.rejects(
-    checkout(actor, e, async () =>
+    checkout(actor, e, "pro_month", async () =>
       Response.json({
         data: { attributes: { url: "https://example.org/checkout/test" } },
       }),
     ),
   );
-  assert.equal(verify(event).p_actor, actor);
+  assert.equal(verify(event).actor, actor);
   assert.throws(() => verifyOrder(Buffer.from("{}"), "0".repeat(64), e));
   assert.throws(() => verify(event, { ...e, STORE_MODE: "live" }));
   assert.throws(() =>
@@ -82,7 +90,7 @@ test("checkout binds user, store, SKU and price and rejects a foreign redirect",
     { refunded: true },
     { store_id: 45 },
     { subtotal: 10 },
-    { discount_total: 1900 },
+    { discount_total: 999 },
     { currency: "EUR" },
     { first_order_item: { variant_id: 1 } },
   ]) {
@@ -97,50 +105,49 @@ test("checkout binds user, store, SKU and price and rejects a foreign redirect",
     );
   }
 });
-test("orders are replay safe and isolated. Refunds dominate late payment events", async () => {
-  const db = await PGlite.create();
-  try {
-    await db.exec(
-      "create role anon;create role authenticated;create role service_role;create schema gc_private;",
-    );
-    const sql = await readFile("db/orders.sql", "utf8");
-    await db.exec(sql);
-    await db.exec(sql);
-    const access = async (mode = "test") =>
-      (await db.query("select public.gc_access($1,$2) as ok", [actor, mode]))
-        .rows[0].ok;
-    const add = async (refund = false, id = "10", user = actor) =>
-      db.query("select public.gc_record_order($1,$2,$3)", [
-        "test:9:" + id,
-        user,
-        refund,
-      ]);
-    await db.exec("set role anon");
-    await assert.rejects(add(), /permission denied/);
-    await db.exec("set role service_role");
-    assert.equal(await access(), false);
-    await add();
-    await add();
-    assert.equal(await access(), true);
-    assert.equal(await access("live"), false);
-    await assert.rejects(add(false, "10", "a".repeat(64)), /mismatch/);
-    const refund = structuredClone(event);
-    refund.meta.event_name = "order_refunded";
-    refund.data.attributes.status = "refunded";
-    assert.equal(verify(refund).p_refund, true);
-    await add(true);
-    await add();
-    await add(true, "11");
-    await add(false, "11");
-    assert.equal(await access(), false);
-  } finally {
-    await db.close();
-  }
+test("subscription callbacks map variants and expiry", () => {
+  const data = {
+    id: "1",
+    type: "subscriptions",
+    attributes: {
+      store_id: 9,
+      test_mode: true,
+      order_id: 10,
+      updated_at: new Date().toISOString(),
+      status: "cancelled",
+      ends_at: new Date().toISOString(),
+      variant_id: 125,
+    },
+  };
+  const p = verify({ data, meta: { event_name: "subscription_cancelled" } });
+  assert.equal(p.sku, "business_month");
+  assert.equal(p.until, data.attributes.ends_at);
+  assert.throws(() =>
+    verify({
+      data: { ...data, attributes: { ...data.attributes, variant_id: 999 } },
+      meta: { event_name: "subscription_updated" },
+    }),
+  );
 });
-test("CSV templates round trip, reject over 100 products and escape formulas", () => {
+test("all prices and annual savings", () => {
+  for (const [sku, price] of Object.entries({
+    pro_month: 999,
+    pro_year: 9590,
+    business_month: 2999,
+    business_year: 28790,
+    credits: 499,
+  })) {
+    assert.equal(
+      checkoutPayload(actor, e, sku).data.attributes.custom_price,
+      price,
+    );
+  }
+  assert.throws(() => checkoutPayload(actor, e, "other"));
+});
+test("CSV templates round trip, reject over 500 products and escape formulas", () => {
   const rows = parseCatalog(toCsv());
   assert.deepEqual(rows, examples);
-  assert.throws(() => parseCatalog(toCsv(Array(101).fill(rows[0]))));
+  assert.throws(() => parseCatalog(toCsv(Array(501).fill(rows[0]))));
   assert.throws(() => parseCatalog("a,b\nfoo,bar"));
   assert.match(toCsv([{ ...rows[0], name: "=1+1" }]), /'=1\+1/);
   for (const product of rows) {
@@ -185,7 +192,12 @@ test("one atomic reservation for a full kit, reject foreign input and bad output
       async (url, o) => {
         calls++;
         if (url.includes("supabase"))
-          return Response.json({ status: "ok", remaining: 3 });
+          return Response.json({
+            status: "ok",
+            plan: "free",
+            remaining: 2,
+            credits: 0,
+          });
         assert.equal(JSON.parse(o.body).max_completion_tokens, 1200);
         return Response.json({
           choices: [{ message: { content: JSON.stringify(output) } }],

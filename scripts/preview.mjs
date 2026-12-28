@@ -26,6 +26,7 @@ const app=await build({
    b.onLoad({filter:/[\\/](pages|components)[\\/].*\.js$/},async args=>{
       let source=await readFile(args.path,'utf8')
       source=source.replace(/export async function getServerSideProps[\s\S]*?const empty/, 'const empty').replace(/href="\//g,'href="#')
+      if(args.path.endsWith('guide.js'))source=source.replace(/export async function getServerSideProps[\s\S]*?export default function Guide/,'export default function Guide')
       for(const path of ['mark.svg','mascot.webp'])source=source.replaceAll('/'+path,await inline(path))
       return {contents:source,loader:'jsx'}
    })

@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import Script from "next/script";
+import { publisher } from "../lib/publisher.mjs";
 export default function Ad() {
-  const client = process.env.NEXT_PUBLIC_ADSENSE_CLIENT;
+  const client = publisher;
   const slot = process.env.NEXT_PUBLIC_ADSENSE_SLOT;
   const el = useRef();
   const [loaded, setLoaded] = useState(false);

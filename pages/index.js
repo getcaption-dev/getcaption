@@ -1,3 +1,5 @@
+import { tiers, languages } from "../lib/plans.mjs";
+import Voices from "../components/Voices";
 import Plans from "../components/Plans";
 import Head from "next/head";
 import { useState, useEffect, useRef } from "react";
@@ -88,7 +90,9 @@ export default function Studio({ auth, ai, store }) {
   const [panel, setPanel] = useState("");
   const [query, setQuery] = useState("");
   const [useAI, setAI] = useState(false);
-  const [remaining, setRemaining] = useState(null);
+  const [account, setAccount] = useState(null);
+  const tier = tiers[account?.plan] || tiers.free;
+  const [voice, setVoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState(0);
   const [previous, setPrevious] = useState(null);
@@ -115,7 +119,10 @@ export default function Studio({ auth, ai, store }) {
         }
       }
     } catch {}
-    if (new URLSearchParams(location.search).get("checkout") === "return")
+    if (
+      new URLSearchParams(location.search).get("checkout") === "return" ||
+      location.hash === "#pricing"
+    )
       open("Plans");
     try {
       setSaved(
@@ -126,17 +133,27 @@ export default function Studio({ auth, ai, store }) {
     }
     return () => clearTimeout(timer.current);
   }, []);
+  async function refresh(signal) {
+    if (!session || (!store && !ai)) return false;
+    try {
+      const r = await fetch(store ? "/api/billing/access" : "/api/checkUsage", {
+        signal,
+      });
+      if (!r.ok) throw Error();
+      const data = await r.json();
+      if (!signal?.aborted) setAccount(data);
+      return true;
+    } catch {
+      if (!signal?.aborted) setAccount(null);
+      return false;
+    }
+  }
   useEffect(() => {
-    if (!session || !ai) return;
     const ctrl = new AbortController();
-    fetch("/api/checkUsage", { signal: ctrl.signal })
-      .then((r) => r.json())
-      .then((x) => {
-        if (Number.isInteger(x.remaining)) setRemaining(x.remaining);
-      })
-      .catch(() => {});
+    setAccount(null);
+    refresh(ctrl.signal);
     return () => ctrl.abort();
-  }, [ai, session]);
+  }, [ai, session, store]);
   function login() {
     try {
       sessionStorage.setItem(
@@ -150,6 +167,7 @@ export default function Studio({ auth, ai, store }) {
     setQuery("");
     setPanel(key);
     dialog.current.showModal();
+    dialog.current.scrollTop = 0;
   }
   function close() {
     dialog.current.close();
@@ -207,7 +225,7 @@ export default function Studio({ auth, ai, store }) {
       body: JSON.stringify(body),
     });
     const data = await response.json();
-    if (Number.isInteger(data.remaining)) setRemaining(data.remaining);
+    await refresh();
     if (!response.ok) throw Error(data.error || "Please try again.");
     return data.captions;
   }
@@ -223,6 +241,9 @@ export default function Studio({ auth, ai, store }) {
     if (!validProduct(p))
       return setError("Enter the product name, category and features.");
     if (useAI && !session) return login();
+    if (!useAI && !languages.slice(0, 2).includes(p.language))
+      return setError("Choose English or Korean in Basic mode.");
+    if (useAI && tier.voices && voice.trim()) p.voice = voice.trim();
     setBusy(true);
     setError("");
     try {
@@ -362,8 +383,9 @@ export default function Studio({ auth, ai, store }) {
                   title="Output language"
                   {...field("language")}
                 >
-                  <option>English</option>
-                  <option>한국어</option>
+                  {languages.slice(0, useAI && tier.voices ? 6 : 2).map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
                 </select>
                 {ai ? (
                   <div className="switch">
@@ -372,7 +394,15 @@ export default function Studio({ auth, ai, store }) {
                         key={t}
                         type="button"
                         aria-pressed={useAI === !!i}
-                        onClick={() => setAI(!!i)}
+                        disabled={busy}
+                        onClick={() => {
+                          setAI(!!i);
+                          if (
+                            !i &&
+                            !languages.slice(0, 2).includes(product.language)
+                          )
+                            setProduct({ ...product, language: "English" });
+                        }}
                       >
                         {t}
                       </button>
@@ -391,6 +421,16 @@ export default function Studio({ auth, ai, store }) {
               </div>
             </div>
             <fieldset disabled={busy}>
+              {useAI && !!tier.voices && session && (
+                <Voices
+                  key={session.user.id}
+                  id={session.user.id}
+                  max={tier.voices}
+                  voice={voice}
+                  setVoice={setVoice}
+                  notify={notify}
+                />
+              )}
               <div className="pair">
                 <label>
                   Product name <i>*</i>
@@ -468,9 +508,16 @@ export default function Studio({ auth, ai, store }) {
               </button>
               {useAI && (
                 <small>
-                  5 free AI actions per day{" "}
-                  {remaining != null ? " · " + remaining + " free left" : ""} ·
-                  Brief shared with OpenAI.
+                  {tier.name} · {tier.limit} AI actions per{" "}
+                  {tier.voices ? "month" : "day"}{" "}
+                  {account
+                    ? " · " +
+                      account.remaining +
+                      " left · " +
+                      account.credits +
+                      " extra credits"
+                    : ""}{" "}
+                  · Brief shared with OpenAI.
                 </small>
               )}
             </fieldset>
@@ -598,7 +645,7 @@ export default function Studio({ auth, ai, store }) {
                 <p>Test three products from your CSV for free.</p>
               </div>
               <button className="dark" onClick={() => open("Plans")}>
-                Try Catalog Pro <ArrowRight />
+                Try CSV export <ArrowRight />
               </button>
             </div>
           </section>
@@ -627,7 +674,14 @@ export default function Studio({ auth, ai, store }) {
             </button>
           </div>
           {panel === "Plans" ? (
-            <Plans store={store} session={session} login={login} />
+            <Plans
+              ai={ai}
+              account={account}
+              refresh={refresh}
+              store={store}
+              session={session}
+              login={login}
+            />
           ) : panel === "Sign in" ? (
             <>
               <h3>Welcome to GetCaption</h3>
@@ -673,7 +727,10 @@ export default function Studio({ auth, ai, store }) {
                     disabled={busy}
                     onClick={() => {
                       close();
-                      setProduct(x.product);
+                      const { voice: savedVoice, ...input } = x.product;
+                      setProduct(input);
+                      setVoice(savedVoice || "");
+                      setAI(ai && x.source === "AI");
                       show(x);
                     }}
                   >
@@ -706,7 +763,7 @@ export default function Studio({ auth, ai, store }) {
               <p>
                 Basic mode uses local templates.{" "}
                 {ai
-                  ? "AI sends your brief to OpenAI. The daily limit includes rewrites and failed AI attempts."
+                  ? "AI sends your brief to OpenAI. The plan limit includes rewrites and failed AI attempts."
                   : "AI is currently offline."}{" "}
                 Check every claim before publishing.
               </p>

@@ -100,19 +100,17 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
 }) => {
   await page.goto("/");
   await page.getByText("Cloud Tumbler", { exact: true }).click();
-  await page.getByText("Try Catalog Pro").click();
+  await page.getByText("Try CSV export").click();
   const data =
     "name,category,features,target,tone,language\n" +
     [1, 2, 3, 4]
       .map((i) => "Item" + i + ",Beauty,Water based,,Warm,English")
       .join("\n");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "local.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(data),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "local.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(data),
+  });
   const file = page.waitForEvent("download");
   await page.getByText("Export first 3 products").click();
   const csv = await (
@@ -121,7 +119,7 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
   expect(csv).toContain("Item3");
   expect(csv).not.toContain("Item4");
   await expect(
-    page.getByRole("link", { name: /Ask about Catalog/ }),
+    page.getByRole("link", { name: /Ask about Pro/ }),
   ).toHaveAttribute("href", /^mailto:getcaption\.service@gmail.com/);
   await page.goto("/guide");
   await expect(page.getByText(/Ask about sponsoring/)).toHaveAttribute(
@@ -129,3 +127,32 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
     /^mailto:getcaption\.service@gmail.com/,
   );
 });
+
+test("monthly and annual plans display consistent price and credit pack on mobile and desktop", async ({
+  page,
+}) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 940 });
+    await page.goto("/");
+    await page.getByText("Pricing").click();
+    await expect(page.locator(".tier.business strong")).toHaveText("$29.99");
+    await page.getByRole("button", { name: /Annual/ }).click();
+    await expect(page.locator(".tier.business strong")).toHaveText("$287.90");
+    await expect(page.locator(".tier.pro strong")).toHaveText("$95.90");
+    await expect(page.locator(".pack")).toContainText("$4.99");
+    expect(
+      await page
+        .locator("dialog")
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBe(0);
+    await page.screenshot({ path: "test-results/plans-" + width + ".png" });
+  }
+});
+test("AdSense verification does not turn on advertising",async({page,request})=>{
+  await page.goto("/")
+  await expect(page.locator('meta[name="google-adsense-account"]')).toHaveAttribute('content','ca-pub-7188865346096419')
+  const ads=await request.get('/ads.txt')
+  expect((await ads.text()).trim()).toBe('google.com, pub-7188865346096419, DIRECT, f08c47fec0942fa0')
+  await page.goto('/guide')
+  await expect(page.locator('script[src*="googlesyndication"]')).toHaveCount(0)
+})
