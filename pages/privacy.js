@@ -28,8 +28,8 @@ export default function Privacy() {
         We use Supabase for daily counts under a pseudonymous account
         identifier. Current allowance counters, credit balances and subscription
         records are retained to administer your account. Brand voices are stored
-        in this browser and included in AI requests when selected. Lemon Squeezy
-        handles checkout. We retain order identifiers, account references and
+        in this browser and included in AI requests when selected. When checkout is enabled,
+        Polar will handle payments. We retain order identifiers, account references and
         refund status to verify access. We do not collect card numbers.
       </p>
       <h3>Ads</h3>
