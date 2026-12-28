@@ -17,9 +17,9 @@ export default function Privacy() {
       <h3>Accounts & services</h3>
       <p>
         Google sign-in uses your profile, email and account identifier to create
-        a session. Session cookies keep you signed in. Vercel hosts the site and
-        can process request metadata, including IP addresses. AI requests send
-        the brief or selected text to OpenAI. Leave out confidential and
+        a session. Session cookies keep you signed in. Netlify hosts the site
+        and can process request metadata, including IP addresses. AI requests
+        send the brief or selected text to OpenAI. Leave out confidential and
         personal data. Catalog uploads are processed on our server for the
         export and are not saved to our database.
       </p>
@@ -28,9 +28,10 @@ export default function Privacy() {
         We use Supabase for daily counts under a pseudonymous account
         identifier. Current allowance counters, credit balances and subscription
         records are retained to administer your account. Brand voices are stored
-        in this browser and included in AI requests when selected. Polar
-        handles checkout. We retain order identifiers, account references and
-        refund status to verify access. We do not collect card numbers.
+        in this browser and included in AI requests when selected. When checkout
+        is enabled, Polar will handle payments. We retain order identifiers,
+        account references and refund status to verify access. We do not collect
+        card numbers.
       </p>
       <h3>Ads</h3>
       <p>

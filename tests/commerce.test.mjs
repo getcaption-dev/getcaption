@@ -59,6 +59,8 @@ const order = {
   subscription_id: sub.id,
   subtotal_amount: 999,
   net_amount: 999,
+  tax_amount: 0,
+  total_amount: 999,
   discount_amount: 0,
   refunded_amount: 0,
 };
@@ -260,4 +262,39 @@ test("live checkout stays off outside a canonical production deployment", () => 
     if (original === undefined) delete process.env.GC_NETLIFY_PRODUCTION;
     else process.env.GC_NETLIFY_PRODUCTION = original;
   }
+});
+
+test("only sandbox can open checkout before AI readiness and launch approval", async () => {
+  const { checkoutAvailable } = await import("../lib/plans.mjs");
+  for (const mode of ["test", "live", "off", null])
+    for (const ai of [true, false])
+      for (const enabled of [true, false])
+        assert.equal(
+          checkoutAvailable(mode, ai, enabled),
+          mode === "test" || (mode === "live" && ai && enabled),
+        );
+});
+
+test("paid orders match the catalog for inclusive and exclusive taxes", async () => {
+  for (const [subtotal_amount, net_amount, total_amount] of [
+    [908, 908, 999],
+    [999, 908, 999],
+    [999, 999, 1090],
+  ]) {
+    const p = await verify("order.paid", {
+      ...order,
+      subtotal_amount,
+      net_amount,
+      tax_amount: 91,
+      total_amount,
+    });
+    assert.equal(p.sku, "pro_month");
+  }
+  for (const patch of [
+    { tax_amount: -1, total_amount: 998 },
+    { total_amount: 998 },
+    { tax_amount: 91, net_amount: 909 },
+    { subtotal_amount: 908, net_amount: 908, total_amount: 908 },
+  ])
+    await assert.rejects(verify("order.paid", { ...order, ...patch }));
 });

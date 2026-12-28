@@ -1,4 +1,4 @@
-import { tiers, money, products } from "../lib/plans.mjs";
+import { tiers, money, products, checkoutAvailable } from "../lib/plans.mjs";
 import { useState, useEffect } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { toCsv, parseCatalog } from "../lib/csv.mjs";
@@ -13,14 +13,22 @@ function save(csv, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-export default function Plans({ store, session, login, ai, account, refresh }) {
+export default function Plans({
+  checkoutEnabled,
+  store,
+  session,
+  login,
+  ai,
+  account,
+  refresh,
+}) {
   const [annual, setAnnual] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState([]);
   const plan = account?.plan || "free",
     pro = plan !== "free";
-  const available = store && ai;
+  const available = checkoutAvailable(store, ai, checkoutEnabled);
   const tier = tiers[plan];
   const ask = (title) =>
     "mailto:getcaption.service@gmail.com?subject=" +

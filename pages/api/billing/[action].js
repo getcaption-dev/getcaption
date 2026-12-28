@@ -7,7 +7,12 @@ import {
   portal,
   checkout,
 } from "../../../lib/commerce.mjs";
-import { canonical, products, tiers } from "../../../lib/plans.mjs";
+import {
+  canonical,
+  products,
+  tiers,
+  checkoutAvailable,
+} from "../../../lib/plans.mjs";
 import { ready } from "../../../lib/gate.mjs";
 import { draft } from "../../../lib/studio.mjs";
 import { validProduct } from "../../../lib/options.mjs";
@@ -40,7 +45,14 @@ export default async function handler(req, res) {
         ? res.json({ url: await portal(actor, e) })
         : res.status(403).end();
     if (action === "checkout") {
-      if (!ready(e)) return res.status(503).end();
+      if (
+        !checkoutAvailable(
+          e.STORE_MODE,
+          ready(e),
+          e.CHECKOUT_ENABLED === "true",
+        )
+      )
+        return res.status(503).end();
       const sku = req.body?.sku;
       if (typeof sku !== "string" || !Object.hasOwn(products, sku))
         return res.status(400).end();

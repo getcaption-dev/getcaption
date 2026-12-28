@@ -42,6 +42,7 @@ export async function getServerSideProps({ res }) {
   res.setHeader("Cache-Control", "private,no-store");
   return {
     props: {
+      checkoutEnabled: process.env.CHECKOUT_ENABLED === "true",
       store:
         authReady() && configured(process.env) ? process.env.STORE_MODE : null,
       auth: authReady(),
@@ -82,7 +83,7 @@ const focusSection = (ref) =>
       block: "start",
     }),
   );
-export default function Studio({ auth, ai, store }) {
+export default function Studio({ auth, ai, store, checkoutEnabled }) {
   const { data: session } = useSession();
   const [product, setProduct] = useState(empty);
   const [item, setItem] = useState(null);
@@ -679,6 +680,7 @@ export default function Studio({ auth, ai, store }) {
               account={account}
               refresh={refresh}
               store={store}
+              checkoutEnabled={checkoutEnabled}
               session={session}
               login={login}
             />
