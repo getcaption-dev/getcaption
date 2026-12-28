@@ -592,6 +592,15 @@ export default function Studio({ auth, ai, store }) {
               Edit any block. Check product claims before publishing and save
               your changes to the library.
             </small>
+            <div className="batch-promo">
+              <div>
+                <strong>More products to list?</strong>
+                <p>Test three products from your CSV for free.</p>
+              </div>
+              <button className="dark" onClick={() => open("Plans")}>
+                Try Catalog Pro <ArrowRight />
+              </button>
+            </div>
           </section>
         )}
         <footer>

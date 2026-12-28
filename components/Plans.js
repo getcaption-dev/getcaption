@@ -112,6 +112,28 @@ export default function Plans({ store, session, login }) {
           </button>
         </p>
       )}
+      {!pro && (
+        <div className="trial">
+          <label>
+            Try your own CSV · 3 rows free
+            <input type="file" accept=".csv" onChange={importFile} />
+          </label>
+          <small>Use the template above. Preview stays on this device.</small>
+          {rows.length > 0 && (
+            <button
+              className="dark"
+              onClick={() => {
+                const sample = rows.slice(0, 3);
+                save(toCsv(sample, sample.map(draft)), "getcaption-trial.csv");
+              }}
+            >
+              Export first {Math.min(rows.length, 3)}{" "}
+              {rows.length === 1 ? "product" : "products"}
+            </button>
+          )}
+        </div>
+      )}
+      <p role="status">{message}</p>
       {pro && (
         <>
           <p>
@@ -143,13 +165,23 @@ export default function Plans({ store, session, login }) {
                 : "Continue to Lemon Squeezy"}
         </button>
       ) : (
-        <p className="notice">Preview only. Checkout is not open yet.</p>
+        <div className="interest">
+          <a
+            className="primary"
+            href="mailto:getcaption.service@gmail.com?subject=Catalog%20Pro%20purchase%20inquiry&amp;body=I%27m%20interested%20in%20Catalog%20Pro%20at%20%2419%20USD.%20Please%20let%20me%20know%20when%20I%20can%20buy%20it.%0A%0AMy%20catalog%20size%3A%20"
+          >
+            Ask about Catalog Pro · $19
+          </a>
+          <small>
+            Checkout is not open yet. Opens your email app. Send your inquiry to
+            getcaption.service@gmail.com. No payment required.
+          </small>
+        </div>
       )}
       {store && session && !pro && (
         <button onClick={access}>Refresh purchase status</button>
       )}
       {store === "test" && <p>Test store · No live purchases</p>}
-      <p role="status">{message}</p>
       <a href="/terms">Terms & refunds</a>
     </>
   );

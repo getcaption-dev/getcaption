@@ -95,3 +95,37 @@ test("preview catalog and sample export, copy to clipboard, undoable text edits"
   await expect(page.locator(".toast")).toHaveCount(0);
   await page.locator(".output").screenshot({ path: "test-results/result.png" });
 });
+test("try three rows and inspect sales and sponsor links without sending mail", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Cloud Tumbler", { exact: true }).click();
+  await page.getByText("Try Catalog Pro").click();
+  const data =
+    "name,category,features,target,tone,language\n" +
+    [1, 2, 3, 4]
+      .map((i) => "Item" + i + ",Beauty,Water based,,Warm,English")
+      .join("\n");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "local.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(data),
+    });
+  const file = page.waitForEvent("download");
+  await page.getByText("Export first 3 products").click();
+  const csv = await (
+    await import("node:fs/promises")
+  ).readFile(await (await file).path(), "utf8");
+  expect(csv).toContain("Item3");
+  expect(csv).not.toContain("Item4");
+  await expect(
+    page.getByRole("link", { name: /Ask about Catalog/ }),
+  ).toHaveAttribute("href", /^mailto:getcaption\.service@gmail.com/);
+  await page.goto("/guide");
+  await expect(page.getByText(/Ask about sponsoring/)).toHaveAttribute(
+    "href",
+    /^mailto:getcaption\.service@gmail.com/,
+  );
+});

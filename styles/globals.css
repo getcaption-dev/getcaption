@@ -974,3 +974,43 @@ dialog::backdrop {
     gap: 7px;
   }
 }
+.trial,
+.batch-promo {
+  background: #faf7f2;
+  border: 1px solid #f1e9de;
+  border-radius: 14px;
+  padding: 16px;
+}
+.trial input {
+  font-size: 13px;
+  padding: 10px;
+}
+.trial .dark {
+  margin-top: 12px;
+}
+.interest small,
+.trial small {
+  display: block;
+  line-height: 1.55;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.interest {
+  margin-bottom: 18px;
+}
+.interest .primary {
+  margin: 0;
+  color: #fff;
+  font-size: 15px;
+}
+.batch-promo {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.batch-promo strong {
+  font-size: 18px;
+}

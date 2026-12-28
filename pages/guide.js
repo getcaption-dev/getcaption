@@ -75,6 +75,16 @@ export default function Guide() {
       </p>
       <a href="/">Try these examples in the studio →</a>
       <Ad />
+      <section className="notice">
+        <strong>Reach online sellers</strong>
+        <p>
+          For sponsorship inquiries, include your brand, product and preferred
+          dates.
+        </p>
+        <a href="mailto:getcaption.service@gmail.com?subject=GetCaption%20seller%20guide%20sponsorship">
+          Ask about sponsoring this guide →
+        </a>
+      </section>
       <footer>
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
