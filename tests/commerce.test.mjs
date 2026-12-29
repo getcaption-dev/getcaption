@@ -75,6 +75,7 @@ function verify(
   data,
   time = Math.floor(Date.now() / 1000),
   secret = e.POLAR_WEBHOOK_SECRET,
+  store = e,
 ) {
   const raw = Buffer.from(JSON.stringify({ type, data }));
   const sig = createHmac("sha256", secret)
@@ -87,9 +88,69 @@ function verify(
       "webhook-timestamp": String(time),
       "webhook-signature": "v1," + sig,
     },
-    e,
+    store,
   );
 }
+test("V1 renewals and refunds keep their product while only V2 is sold", async () => {
+  const live = { ...e, POLAR_CREDITS_ID: id(15) };
+  assert.equal(configured(live), false);
+  for (const [i, key] of [
+    "PRO_MONTH",
+    "PRO_YEAR",
+    "BUSINESS_MONTH",
+    "BUSINESS_YEAR",
+    "CREDITS_50",
+    "CREDITS_150",
+    "CREDITS_500",
+  ].entries())
+    live["POLAR_V2_" + key + "_ID"] = id(20 + i);
+  assert.ok(configured(live));
+  assert.equal(configured({ ...live, POLAR_V2_PRO_MONTH_ID: id(3) }), false);
+  assert.deepEqual(checkoutPayload(actor, live, "pro_month").products, [
+    id(20),
+  ]);
+  assert.throws(() => checkoutPayload(actor, live, "credits"));
+  const signed = (type, data) => verify(type, data, undefined, undefined, live);
+  for (const [product_id, sku] of [
+    [id(3), "business_month"],
+    [id(20), "pro_month"],
+  ]) {
+    const subscription = { ...sub, product_id };
+    const renewal = {
+      ...order,
+      product_id,
+      subscription,
+      billing_reason: "subscription_cycle",
+    };
+    assert.equal((await signed("order.paid", renewal)).sku, sku);
+    assert.equal(
+      (await signed("subscription.active", subscription)).state,
+      "active",
+    );
+    assert.equal(
+      (
+        await signed("order.refunded", {
+          ...renewal,
+          status: "refunded",
+          refunded_amount: 2999,
+        })
+      ).productId,
+      product_id,
+    );
+  }
+  await assert.rejects(signed("order.paid", order), /payment/);
+  const oldPack = {
+    ...order,
+    product_id: id(15),
+    subscription: null,
+    subscription_id: null,
+    billing_reason: "purchase",
+    subtotal_amount: 499,
+    net_amount: 499,
+    total_amount: 499,
+  };
+  assert.equal((await signed("order.paid", oldPack)).sku, "credits");
+});
 test("Polar rejects mode mismatch, wrong totals and untrusted redirects", async () => {
   assert.ok(configured(e));
   assert.equal(configured({ ...e, VERCEL_ENV: "production" }), false);

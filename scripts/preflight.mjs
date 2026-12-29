@@ -1,4 +1,9 @@
-import { configured, checkProduct, membership } from "../lib/commerce.mjs";
+import {
+  configured,
+  checkProduct,
+  membership,
+  productField,
+} from "../lib/commerce.mjs";
 import { products } from "../lib/plans.mjs";
 const e = process.env;
 async function check(name, fn) {
@@ -19,7 +24,7 @@ await check("Google OAuth configuration", () =>
   ),
 );
 for (const sku of Object.keys(products)) {
-  const field = "POLAR_" + sku.toUpperCase() + "_ID";
+  const field = productField(sku, e);
   await check(field + " present", () => Boolean(e[field]?.trim()));
 }
 if (e.STORE_MODE === "live") {
