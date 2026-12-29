@@ -116,7 +116,12 @@ function Brush({ photo, mask, strokes, paint }) {
     </>
   );
 }
-export default function PhotoStudio({ source, item, onApply }) {
+import TypePicker from "./TypePicker";
+import { prepareFonts } from "../lib/typefaces.mjs";
+export default function PhotoStudio({ source, item, onApply, initialType }) {
+  const [typeface, setTypeface] = useState(
+    initialType || { en: "montserrat", ko: "auto" },
+  );
   const [strokes, paint] = useState([]);
   const [refine, setRefine] = useState(false);
   const [file, setFile] = useState(source ?? (item ? null : 1)),
@@ -145,7 +150,16 @@ export default function PhotoStudio({ source, item, onApply }) {
   const manual = mode === "Outline",
     market = type === "market",
     demo = typeof file === "number";
-  const settings = { mode, backdrop, light, shadowLevel, headline, tag, scale };
+  const settings = {
+    mode,
+    backdrop,
+    light,
+    shadowLevel,
+    headline,
+    tag,
+    scale,
+    typeface,
+  };
   function pick(next) {
     if (next == null || working) return;
     paint([]);
@@ -234,19 +248,35 @@ export default function PhotoStudio({ source, item, onApply }) {
     setUp(false);
     if (!subject.value) return;
     let stop = false;
-    document.fonts.ready.then(() => {
-      if (stop) return;
-      try {
-        setUp(compose(canvas.current, id, subject.value, settings).upscaled);
-        setReady(true);
-      } catch (e) {
-        setIssue(e.message);
-      }
-    });
+    (type === "social" ? prepareFonts(typeface) : document.fonts.ready)
+      .then(() => {
+        if (stop) return;
+        try {
+          setUp(compose(canvas.current, id, subject.value, settings).upscaled);
+          setReady(true);
+        } catch (e) {
+          setIssue(e.message);
+        }
+      })
+      .catch(() => {
+        if (!stop)
+          setIssue("Could not load fonts. Reconnect or choose another style.");
+      });
     return () => {
       stop = true;
     };
-  }, [subject, id, backdrop, shadowLevel, light, headline, tag, scale]);
+  }, [
+    subject,
+    id,
+    backdrop,
+    shadowLevel,
+    light,
+    headline,
+    tag,
+    scale,
+    typeface,
+    type,
+  ]);
   async function exportImage(ext) {
     if (!ready || working) return;
     setWorking(true);
@@ -421,6 +451,7 @@ export default function PhotoStudio({ source, item, onApply }) {
                   onChange={(e) => setTag(e.target.value)}
                 />
               </label>
+              <TypePicker value={typeface} onChange={setTypeface} />
               <label>
                 Social headline
                 <textarea

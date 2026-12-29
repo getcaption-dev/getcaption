@@ -1385,3 +1385,31 @@ dialog[aria-label="Plans"],dialog[aria-label="Catalog"] {
     text-align: right;
   }
 }
+
+@font-face {font-family:gc-montserrat;src:url(/fonts/display/montserrat-latin-800-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-playfair-display;src:url(/fonts/display/playfair-display-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-anton;src:url(/fonts/display/anton-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-bebas-neue;src:url(/fonts/display/bebas-neue-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-dancing-script;src:url(/fonts/display/dancing-script-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-fredoka;src:url(/fonts/display/fredoka-latin-600-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-cormorant-garamond;src:url(/fonts/display/cormorant-garamond-latin-600-italic.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-orbitron;src:url(/fonts/display/orbitron-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-dm-sans;src:url(/fonts/display/dm-sans-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-lobster;src:url(/fonts/display/lobster-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-nanum-myeongjo;src:url(/fonts/display/nanum-myeongjo-korean-700-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-black-han-sans;src:url(/fonts/display/black-han-sans-korean-400-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-gaegu;src:url(/fonts/display/gaegu-korean-700-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-dongle;src:url(/fonts/display/dongle-korean-700-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-do-hyeon;src:url(/fonts/display/do-hyeon-korean-400-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-gugi;src:url(/fonts/display/gugi-korean-400-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-jua;src:url(/fonts/display/jua-korean-400-normal.woff2) format("woff2");font-display:swap}
+@font-face {font-family:gc-pretendard;src:url(/fonts/pretendard/Pretendard-ExtraBold.woff2);font-display:swap}
+.typePicker {min-width:0;border:1px solid #dedbd5;border-radius:12px;background:white;padding:12px;color:#232124}
+.typePicker summary {font:600 14px/1.45 P,sans-serif;cursor:pointer}
+.typeGrid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:6px;margin:12px 0;max-height:255px;overflow:auto}
+.typeGrid button {display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;color:inherit;border:1px solid #eae7e1;border-radius:9px;background:white;min-height:78px;padding:8px;text-align:left}
+.typeGrid button[aria-pressed=true] {background:#efeaff;border-color:#7351d9;color:#462990}
+.typeGrid button:hover {border-color:#7351d9}
+.typeGrid button span,.typeSample {font-size:18px;font-weight:400;line-height:1.35}
+.typeGrid button small {font:500 11px/1.25 P,sans-serif}
+.typeSample {text-align:center;margin-top:10px}

@@ -5,6 +5,8 @@ import { labels, limits } from "../lib/options.mjs";
 
 import { readPhotoFile as read } from "../lib/read-photo.mjs";
 import PhotoStudio from "./PhotoStudio";
+import TypePicker from "./TypePicker";
+import { prepareFonts } from "../lib/typefaces.mjs";
 
 export default function PageDesigner({ active, item, source, edit, busy }) {
   const [file, choose] = useState(source);
@@ -13,6 +15,10 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
   const [origin, setOrigin] = useState(source);
   const [photo, setPhoto] = useState(null);
   const [layout, setLayout] = useState("Gallery");
+  const [typeface, setTypeface] = useState({
+    en: "playfair-display",
+    ko: "auto",
+  });
   const [palette, setPalette] = useState(
     ["Linen", "Iris", "Grove"][source] || "Linen",
   );
@@ -53,18 +59,14 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
     setSize(0);
     if (!active || channels || !!photo !== (file != null)) return;
     let stale = false;
-    Promise.all([
-      document.fonts.load("700 40px P"),
-      document.fonts.load("400 39px P"),
-      document.fonts.load("800 78px P"),
-    ])
-      .catch(() => {})
+    prepareFonts(typeface)
       .then(() => {
         if (stale) return;
         try {
           setSize(
             renderDetail(canvas.current, {
               fields: item.fields,
+              typeface,
               brand,
               layout,
               palette,
@@ -76,11 +78,26 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
         } catch (e) {
           setIssue(e.message);
         }
+      })
+      .catch(() => {
+        if (!stale)
+          setIssue("Could not load fonts. Reconnect or choose another style.");
       });
     return () => {
       stale = true;
     };
-  }, [active, channels, photo, file, item.fields, brand, layout, palette, fit]);
+  }, [
+    active,
+    channels,
+    photo,
+    file,
+    item.fields,
+    brand,
+    layout,
+    palette,
+    fit,
+    typeface,
+  ]);
   if (!active) return null;
   const canExport =
     !!size &&
@@ -146,6 +163,7 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
       {started && (
         <div hidden={!channels}>
           <PhotoStudio
+            initialType={typeface}
             source={origin}
             item={item}
             onApply={(shot) => {
@@ -247,6 +265,7 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
               Local editing · JPG, PNG or WebP up to 10 MB. Save keeps copy
               only. Download to keep the design.
             </small>
+            <TypePicker value={typeface} onChange={setTypeface} />
             <div className="designLine">
               {["Gallery", "Cover"].map((v) => (
                 <button

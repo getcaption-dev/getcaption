@@ -33,6 +33,8 @@ const app=await build({
  }}]
 })
 let css=await readFile('styles/globals.css','utf8')
+for(const [url,path] of css.matchAll(/\/(fonts\/display\/[\w-]+\.woff2)/g))css=css.replace(url,await inline(path))
+css+='\n/* '+(await readFile('public/fonts/display/LICENSES.txt','utf8')).replaceAll('*/','* /')+' */'
 for(const path of ['products.webp',...['ExtraBold','Bold','Regular','SemiBold'].map(x=>'fonts/pretendard/Pretendard-'+x+'.woff2')])css=css.replaceAll('/'+path,await inline(path))
 css+=app.outputFiles.find(f=>f.path.endsWith('.css'))?.text||''
 const js=app.outputFiles.find(f=>f.path.endsWith('.js')).text.replaceAll('/products.webp',await inline('products.webp')).replaceAll('</script','<\\/script')

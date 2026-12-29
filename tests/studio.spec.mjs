@@ -23,8 +23,33 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   await expect(preview).toHaveAttribute("width", "1600");
   for (const type of ["social", "market"]) {
     await click(type === "social" ? "Social" : "Marketplace");
-    if (type === "social")
-      await panel.getByLabel("Social headline").fill("라벤더빛 커피 타임");
+    if (type === "social") {
+      await panel
+        .getByLabel("Social headline")
+        .fill("Coffee 라벤더빛 커피 타임");
+      await panel.locator(".typePicker summary").click();
+      const prints = new Set();
+      for (const option of await panel.locator(".typeGrid button").all()) {
+        await option.click();
+        await expect(
+          panel.getByRole("button", { name: "All 5 · ZIP" }),
+        ).toBeEnabled();
+        prints.add(
+          await preview.evaluate((el) =>
+            el
+              .getContext("2d")
+              .getImageData(0, 155, 1080, 220)
+              .data.reduce((h, x) => Math.imul(h ^ x, 16777619), 1),
+          ),
+        );
+      }
+      expect(prints.size).toBe(10);
+      await panel.getByLabel("Korean font").selectOption("black-han-sans");
+      await expect(panel.locator(".typePicker summary")).toContainText(
+        "검은고딕",
+      );
+      await click("Anton");
+    }
     await expect(preview).toHaveAttribute(
       "width",
       type === "social" ? "1080" : "2000",
