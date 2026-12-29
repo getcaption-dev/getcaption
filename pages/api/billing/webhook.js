@@ -1,4 +1,4 @@
-import { verifyOrder, rpc, configured } from "../../../lib/commerce.mjs";
+import { verifyOrder, applyEvent, configured } from "../../../lib/commerce.mjs";
 export const config = { api: { bodyParser: false } };
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -13,18 +13,14 @@ export default async function handler(req, res) {
       if (n > 128 * 1024) return res.status(413).end();
       chunks.push(chunk);
     }
-    order = await verifyOrder(
-      Buffer.concat(chunks),
-      req.headers,
-      process.env,
-    );
+    order = await verifyOrder(Buffer.concat(chunks), req.headers, process.env);
   } catch {
     return res.status(400).end();
   }
   if (!order) return res.status(204).end();
   try {
-    if (await rpc("gc_event", { p: order }, process.env))
-      return res.status(200).json({ ok: true });
+    await applyEvent(order, process.env);
+    return res.status(200).json({ ok: true });
   } catch {}
   return res.status(503).end();
 }

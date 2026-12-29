@@ -138,8 +138,15 @@ test("Polar signed payments require a matching organization, customer, price and
     "inactive",
   );
   assert.equal(
-    (await verify("order.refunded", { ...order, refunded_amount: 1 })).refund,
-    true,
+    await verify("order.refunded", {
+      ...order,
+      status: "partially_refunded",
+      refunded_amount: 1,
+    }),
+    null,
+  );
+  await assert.rejects(
+    verify("order.refunded", { ...order, refunded_amount: 1 }),
   );
   await assert.rejects(verify("order.paid", order, 1));
   await assert.rejects(verify("order.paid", order, undefined, "wrong"));

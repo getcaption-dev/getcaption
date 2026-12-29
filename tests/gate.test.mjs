@@ -50,13 +50,14 @@ async function run(
     e,
     async (url, options) => {
       calls.push(url);
+      if (url.endsWith("/gc_restore_ai")) return Response.json(true);
       if (url.includes("supabase")) {
         assert.equal(JSON.parse(options.body).p_reserve, mode !== "usage");
         return Response.json(
           answer ? { plan: "free", credits: 0, ...answer } : null,
         );
       }
-      if (fail) throw Error("private");
+      if (fail === true) throw Error("private");
       assert.equal(
         JSON.parse(options.body).model,
         answer.plan === "pro" ? "gpt-5.4-mini" : "gpt-6-luna",
@@ -65,7 +66,14 @@ async function run(
         choices: [
           {
             finish_reason: "stop",
-            message: { content: mode === "generate" ? "a\nb\nc" : "a" },
+            message: {
+              content:
+                typeof fail === "string"
+                  ? fail
+                  : mode === "generate"
+                    ? "a\nb\nc"
+                    : "a",
+            },
           },
         ],
       });
@@ -97,16 +105,31 @@ for (const mode of ["generate", "rephrase"]) {
   test(
     mode + " rejects exhausted, broken or malformed quota before AI",
     async () => {
-      for (const status of ["wait", "daily", "global", "unknown", null]) {
+      for (const status of [
+        "wait",
+        "daily",
+        "global",
+        "attempt_limit",
+        "unknown",
+        null,
+      ]) {
         const result = await run(
           mode,
           {},
           status ? { status, remaining: 0 } : null,
         );
-        assert.equal(result.calls.length, 1);
+        assert.equal(
+          result.calls.length,
+          status === "unknown" || !status ? 2 : 1,
+        );
+        assert.ok(
+          result.calls.every((url) => url.startsWith(env.SUPABASE_URL + "/")),
+        );
         assert.equal(
           result.code,
-          ["wait", "daily", "global"].includes(status) ? 429 : 503,
+          ["wait", "daily", "global", "attempt_limit"].includes(status)
+            ? 429
+            : 503,
         );
       }
       const ok = await run(mode);
@@ -114,12 +137,31 @@ for (const mode of ["generate", "rephrase"]) {
       assert.equal(ok.calls.length, 2);
       const bad = await run(mode, {}, undefined, "1", env, true);
       assert.equal(bad.code, 502);
-      assert.equal(bad.calls.length, 2);
-      assert.equal(bad.data.remaining, 2);
+      assert.equal(bad.calls.length, 3);
+      assert.ok(bad.calls[2].endsWith("/gc_restore_ai"));
+      assert.match(bad.data.error, /reversed/);
+      assert.equal(bad.data.remaining, undefined);
       assert.ok(!bad.data.error.includes("private"));
     },
   );
 }
+test("a rewrite the editor cannot use is reversed by the server", async () => {
+  const change = { body: { ...req.body, purpose: "구매 유도" } };
+  const bad = await run(
+    "rephrase",
+    change,
+    undefined,
+    "1",
+    env,
+    "x".repeat(81),
+  );
+  assert.equal(bad.code, 502);
+  assert.match(bad.data.error, /reversed/);
+  assert.equal(
+    (await run("rephrase", change, undefined, "1", env, "x".repeat(80))).code,
+    200,
+  );
+});
 test("usage read never invokes AI", async () =>
   assert.equal((await run("usage", { method: "GET" })).calls.length, 1));
 

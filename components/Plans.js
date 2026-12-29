@@ -535,8 +535,8 @@ export default function Plans({
       <p>
         USD before taxes. Subscriptions renew automatically. Cancel through
         billing. AI allowances reset at midnight in Korea, daily on Free and on
-        the first of each month on paid plans. Rewrites and provider failures
-        count. Shared capacity limits apply.
+        the first of each month on paid plans. Rewrites use credits. Failed
+        requests still count toward shared capacity and free attempt limits.
       </p>
       {catalogFirst && (
         <button

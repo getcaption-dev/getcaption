@@ -909,7 +909,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               <p>
                 Basic mode uses local templates.{" "}
                 {ai
-                  ? "AI sends your brief to OpenAI. The plan limit includes rewrites and failed AI attempts."
+                  ? "AI sends your brief to OpenAI. Rewrites use credits. We try to restore credits if generation fails."
                   : "AI is currently offline."}{" "}
                 Check every claim before publishing.
               </p>

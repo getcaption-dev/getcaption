@@ -20,18 +20,22 @@ export default function Privacy() {
         a session. Session cookies keep you signed in. Netlify hosts the site
         and can process request metadata, including IP addresses. AI requests
         send the brief or selected text to OpenAI. Leave out confidential and
-        personal data. Catalog uploads are processed on our server for the
-        export and are not saved to our database.
+        personal data. Free CSV previews and exports run in your browser. Paid
+        catalog exports send product rows to our server to prepare your file. We
+        do not save those rows in our database.
       </p>
       <h3>Usage & purchases</h3>
       <p>
         We use Supabase for daily counts under a pseudonymous account
         identifier. Current allowance counters, credit balances and subscription
-        records are retained to administer your account. Brand voices are stored
-        in this browser and included in AI requests when selected. When checkout
-        is enabled, Polar will handle payments. We retain order identifiers,
-        account references and refund status to verify access. We do not collect
-        card numbers.
+        records are retained to administer your account. To reverse failed AI
+        charges, we record a request ID, account reference, date, usage type and
+        credit amounts without the product text. Entries older than seven
+        calendar days are removed on the next AI reservation. Brand voices are
+        stored in this browser and included in AI requests when selected. When
+        checkout is enabled, Polar will handle payments. We retain order
+        identifiers, account references and refund status to verify access. We
+        do not collect card numbers.
       </p>
       <h3>Ads</h3>
       <p>

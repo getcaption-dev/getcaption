@@ -1,7 +1,7 @@
 // No network unless explicitly run with --live and an API key on stdin.
 // Only public product fixtures are submitted. No database credentials needed.
 import { handle } from "../lib/gate.mjs";
-import { labels } from "../lib/options.mjs";
+import { labels, limits } from "../lib/options.mjs";
 import { examples, draft } from "../lib/studio.mjs";
 import { readFileSync } from "node:fs";
 
@@ -53,7 +53,9 @@ for (const [plan, model, input, output] of runs) {
     async () => ({ user: { id: "fixture" } }),
     env,
     async (url, options) => {
-      if (url === env.SUPABASE_URL + "/rest/v1/rpc/gc_membership_v2")
+      if (url === env.SUPABASE_URL + "/rest/v1/rpc/gc_restore_ai")
+        return Response.json(true);
+      if (url === env.SUPABASE_URL + "/rest/v1/rpc/gc_membership_v3")
         return Response.json({ plan, status: "ok", credits: 0, remaining: 1 });
       const body = JSON.parse(options.body);
       if (
@@ -88,6 +90,44 @@ for (const [plan, model, input, output] of runs) {
       status = r.status;
       const data = await r.json();
       usage = data.usage;
+      if (
+        Number.isFinite(usage?.prompt_tokens) &&
+        Number.isFinite(usage?.completion_tokens)
+      ) {
+        const usd =
+          (usage.prompt_tokens * input + usage.completion_tokens * output) /
+          1e6;
+        total += usd;
+        console.log(
+          model,
+          usage.prompt_tokens,
+          usage.completion_tokens,
+          "Estimated USD",
+          usd.toFixed(8),
+        );
+      }
+      if (status === 200) {
+        const choice = data.choices?.[0];
+        try {
+          const fields = JSON.parse(choice.message.content);
+          const issues = labels.filter((label, i) => {
+            const v = fields[label]?.trim();
+            return (
+              !v ||
+              v.length > limits[i] ||
+              (i === 7 && !/#[\p{L}\p{N}_]+/u.test(v))
+            );
+          });
+          reason = issues.length
+            ? "Invalid fields " + issues.join(", ")
+            : "Check duplicates or schema";
+        } catch {
+          reason =
+            choice?.finish_reason === "length"
+              ? "Token limit"
+              : "Incomplete JSON";
+        }
+      }
       if (/^[a-z_]{1,50}$/.test(data.error?.code ?? ""))
         reason = data.error.code;
       return Response.json(data, { status });
@@ -108,19 +148,10 @@ for (const [plan, model, input, output] of runs) {
       reason ?? "Check network, access or output format",
     );
     process.exitCode = 1;
+    if (status === 200 && usage && !result.captions) continue;
     break;
   }
   if (live) {
-    const usd =
-      (usage.prompt_tokens * input + usage.completion_tokens * output) / 1e6;
-    total += usd;
-    console.log(
-      model,
-      usage.prompt_tokens,
-      usage.completion_tokens,
-      "Estimated USD",
-      usd.toFixed(6),
-    );
     result.captions.forEach((v, i) =>
       console.log(labels[i], JSON.stringify(v)),
     );
@@ -132,4 +163,8 @@ for (const [plan, model, input, output] of runs) {
       "fields",
     );
 }
-if (live) console.log("Estimated USD for measured requests", total.toFixed(6));
+if (live)
+  console.log(
+    "Estimated USD for measured requests",
+    total ? total.toFixed(8) : "unknown",
+  );

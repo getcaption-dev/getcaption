@@ -16,10 +16,16 @@ declare r text;
 begin
  foreach r in array array['anon','authenticated'] loop
   if has_function_privilege(r,'public.gc_event(jsonb)','EXECUTE') or
+     has_function_privilege(r,'public.gc_refund_period(text,text,text,text)','EXECUTE') or
+     has_function_privilege(r,'public.gc_membership_v3(text,text,boolean,boolean,text,uuid)','EXECUTE') or
+     has_function_privilege(r,'public.gc_restore_ai(text,text,uuid)','EXECUTE') or
      has_function_privilege(r,'public.gc_membership_v2(text,text,boolean,boolean,text)','EXECUTE') or
      has_schema_privilege(r,'gc_private','USAGE') then raise exception 'unexpected public permissions'; end if;
  end loop;
  if not has_function_privilege('service_role','public.gc_event(jsonb)','EXECUTE') or
+    not has_function_privilege('service_role','public.gc_refund_period(text,text,text,text)','EXECUTE') or
+    not has_function_privilege('service_role','public.gc_membership_v3(text,text,boolean,boolean,text,uuid)','EXECUTE') or
+    not has_function_privilege('service_role','public.gc_restore_ai(text,text,uuid)','EXECUTE') or
     not has_function_privilege('service_role','public.gc_membership_v2(text,text,boolean,boolean,text)','EXECUTE') then raise exception 'missing server access'; end if;
 end $check$;
 commit;

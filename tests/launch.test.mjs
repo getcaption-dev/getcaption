@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { PGlite } from "@electric-sql/pglite";
 import webhook from "../pages/api/billing/webhook.js";
+import { sandboxHook } from "../lib/sandbox-hook.mjs";
 import {
   actorFor,
   membership,
@@ -19,6 +20,7 @@ const env = {
   AI_ENABLED: "false",
   CHECKOUT_ENABLED: "false",
   POLAR_ACCESS_TOKEN: "fixture",
+  POLAR_SUBSCRIPTION_TOKEN: "test-only",
   POLAR_WEBHOOK_SECRET: "w".repeat(32),
   ACCOUNT_SECRET: "a".repeat(32),
   POLAR_ORGANIZATION_ID: id(1),
@@ -37,6 +39,71 @@ skus.forEach((sku, i) => {
   env[key] = replay ? process.env[key] : id(i + 10);
 });
 const date = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
+
+test("daily capacity is opt-in, isolated and enforced before charging", async (t) => {
+  const db = await PGlite.create();
+  t.after(() => db.close());
+  await db.exec(
+    "create role anon;create role authenticated;create role service_role;",
+  );
+  const sql = execFileSync(process.execPath, ["scripts/new-database.mjs"], {
+    encoding: "utf8",
+  });
+  await db.exec(sql);
+  await db.exec(`
+    insert into gc_private.purchases values
+      ('test','o',repeat('a',64),'business_month',false,'b',now()+interval '31 days');
+    insert into gc_private.memberships values
+      ('test','s','b','business_month','active',now()+interval '30 days',now());
+    insert into gc_private.usage_day(day,actor,calls)
+    select (now() at time zone 'Asia/Seoul')::date, actor, calls
+      from (values ('global:live',100),('global:test',100),('free:test',40)) v(actor,calls);
+  `);
+  const reserve = async (actor = "a", env = "test") =>
+    (
+      await db.query("select public.gc_membership_v2($1,$2,true) as q", [
+        actor.repeat(64),
+        env,
+      ])
+    ).rows[0].q;
+  assert.equal((await reserve()).status, "global");
+  await assert.rejects(
+    db.exec("insert into gc_private.capacity values ('test',131)"),
+    { code: "23514" },
+  );
+  await db.exec("insert into gc_private.capacity values ('test',130)");
+  await db.exec(sql);
+  for (const role of ["anon", "authenticated", "service_role"]) {
+    await db.exec("set role " + role);
+    await assert.rejects(
+      db.exec("update gc_private.capacity set daily_calls=0"),
+      { code: "42501" },
+    );
+    await db.exec("reset role");
+  }
+  await db.exec("set role service_role");
+  assert.equal((await reserve("b", "live")).status, "global");
+  assert.equal((await reserve("c")).status, "global");
+  const accepted = await reserve();
+  assert.equal(accepted.plan, "business");
+  assert.equal(accepted.remaining, 1999);
+  await db.exec(
+    "reset role; update gc_private.usage_day set calls=129 where actor='global:test'; update gc_private.meters set recent=null",
+  );
+  assert.equal((await reserve()).remaining, 1998);
+  await db.exec("update gc_private.meters set recent=null");
+  const denied = await reserve();
+  assert.equal(denied.status, "global");
+  assert.equal(denied.remaining, 1998);
+  assert.equal(
+    (
+      await db.query(
+        "select calls from gc_private.usage_day where actor='global:test'",
+      )
+    ).rows[0].calls,
+    130,
+  );
+});
 
 test("signed Polar events through the webhook, SQL and membership reader", async (t) => {
   const db = await PGlite.create();
@@ -69,7 +136,21 @@ test("signed Polar events through the webhook, SQL and membership reader", async
   }
   await db.exec("set role service_role");
   // Only the HTTP transport is replaced. No external network or credentials.
+  let current,
+    cancellations = 0;
   t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url.startsWith("https://sandbox-api.polar.sh/")) {
+      assert.equal(options.headers.Authorization, "Bearer test-only");
+      assert.equal(
+        url,
+        "https://sandbox-api.polar.sh/v1/subscriptions/" + current.id,
+      );
+      if (options.method === "DELETE") {
+        cancellations++;
+        current = { ...current, status: "canceled", ended_at: date(0) };
+      } else assert.equal(options.method, "GET");
+      return Response.json(current);
+    }
     const body = JSON.parse(options.body);
     assert.equal(options.headers.apikey, "fixture");
     if (url === env.SUPABASE_URL + "/rest/v1/rpc/gc_event") {
@@ -80,6 +161,16 @@ test("signed Polar events through the webhook, SQL and membership reader", async
             JSON.stringify(body.p),
           ])
         ).rows[0].ok,
+      );
+    }
+    if (url.endsWith("/gc_refund_period")) {
+      return Response.json(
+        (
+          await db.query(
+            "select public.gc_refund_period($1,$2,$3,$4) as period",
+            [body.p_env, body.p_order, body.p_actor, body.p_binding],
+          )
+        ).rows[0].period,
       );
     }
     assert.equal(url, env.SUPABASE_URL + "/rest/v1/rpc/gc_membership_v2");
@@ -126,6 +217,18 @@ test("signed Polar events through the webhook, SQL and membership reader", async
       end() {},
       json() {},
     };
+    if (process.env.GC_TEST_EDGE === "yes") {
+      const result = await sandboxHook(
+        new Request("https://fixture.invalid", {
+          method: "POST",
+          headers: req.headers,
+          body: raw,
+        }),
+        env,
+      );
+      assert.equal(result.status, expected, type);
+      return;
+    }
     await webhook(req, res);
     assert.equal(res.code, expected, type);
   }
@@ -187,6 +290,15 @@ test("signed Polar events through the webhook, SQL and membership reader", async
       await deliver("order.paid", paid);
       const tier = pack ? "free" : sku.split("_")[0];
       const active = await read();
+      cancellations = 0;
+      current = sub;
+      await deliver(
+        "order.refunded",
+        { ...paid, status: "partially_refunded", refunded_amount: 1 },
+        204,
+      );
+      assert.deepEqual(await read(), active);
+      assert.equal(cancellations, 0);
       assert.equal(active.plan, tier);
       assert.equal(active.remaining, pack ? 3 : tier === "pro" ? 500 : 2000);
       assert.equal(active.credits, pack ? Number(sku.split("_")[1]) : 0);
@@ -223,6 +335,7 @@ test("signed Polar events through the webhook, SQL and membership reader", async
           current_period_end: date(172800),
         };
         await deliver("subscription.updated", renewal);
+        current = renewal;
         assert.equal((await read()).plan, "free");
         const invoice = {
           ...paid,
@@ -241,6 +354,7 @@ test("signed Polar events through the webhook, SQL and membership reader", async
         });
         assert.equal((await read()).plan, tier);
         Object.assign(paid, invoice);
+        assert.equal(cancellations, 0);
         await deliver("subscription.updated", {
           ...renewal,
           modified_at: date(-60),
@@ -250,6 +364,7 @@ test("signed Polar events through the webhook, SQL and membership reader", async
         assert.equal((await read()).state, "cancelled");
         assert.equal((await read()).plan, tier);
         if (i % 2) {
+          current = { ...current, status: "canceled", ended_at: date(-30) };
           await deliver("subscription.revoked", {
             ...sub,
             modified_at: date(-30),
@@ -264,9 +379,28 @@ test("signed Polar events through the webhook, SQL and membership reader", async
         refunded_amount: amount,
         status: "refunded",
       });
+      await deliver("order.refunded", {
+        ...paid,
+        refunded_amount: amount,
+        status: "refunded",
+      });
+      assert.equal(cancellations, pack || i % 2 ? 0 : 1);
       await deliver("order.paid", paid);
       assert.equal((await read()).plan, "free");
       assert.equal((await read()).credits, 0);
+      if (!pack && i % 2 === 0) {
+        const waiting = await read();
+        assert.equal(waiting.subscription, sub.id);
+        assert.equal(waiting.state, "cancelled");
+        assert.equal((await reserve("bundle")).status, "upgrade");
+        await deliver("subscription.revoked", {
+          ...sub,
+          modified_at: date(-20),
+          ended_at: date(-20),
+          status: "canceled",
+        });
+        assert.equal((await read()).subscription, null);
+      }
     });
   }
 });

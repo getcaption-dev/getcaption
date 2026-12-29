@@ -15,11 +15,14 @@ export default function Terms() {
       </p>
       <h3>Studio</h3>
       <p>
-        Basic templates are free and unlimited. Sign in for AI when enabled.
-        Each generation and rewrite uses one action, including provider failures
-        after reservation. All plans share a service capacity of 100 requests
-        per Korean calendar day. Brand voices and saved projects stay on this
-        browser.
+        Basic templates are free and unlimited. Sign in for AI when enabled. We
+        reserve credits before an AI request. If the provider fails or we reject
+        its output, we attempt to reverse that charge. If your balance still
+        looks wrong, refresh it and contact support with the reference shown.
+        Failed requests still count toward shared daily capacity and the
+        six-attempt daily limit on requests using free credits. Wait at least
+        five seconds between AI requests. Brand voices and saved projects stay
+        on this browser.
       </p>
       <h3>Plans &amp; renewal</h3>
       <p>
@@ -47,8 +50,12 @@ export default function Terms() {
         <a href="mailto:getcaption.service@gmail.com">
           getcaption.service@gmail.com
         </a>{" "}
-        with your order number. Do not send card details. Refunded purchases
-        lose access. Applicable consumer rights remain unaffected.
+        with your order number. Do not send card details. A partial refund keeps
+        access and renewal settings unchanged. A full refund removes the
+        benefits of that order. For a fully refunded current subscription period
+        we request immediate cancellation. Check the billing portal to confirm
+        renewal has stopped and contact us if it is still active. Applicable
+        consumer rights remain unaffected.
       </p>
     </main>
   );
