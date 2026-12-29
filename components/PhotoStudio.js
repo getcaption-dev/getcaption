@@ -142,6 +142,7 @@ export default function PhotoStudio({
   const [tolerance, setTolerance] = useState(12),
     [scale, setScale] = useState(92);
   const [light, setLight] = useState(3),
+    [edgeBlend, setEdgeBlend] = useState(72),
     [shadowLevel, setShadow] = useState(65);
   const [template, setTemplate] = useState("Studio");
   const [backdrop, setBackdrop] = useState(source === 0 ? "Peach" : "Lavender");
@@ -167,6 +168,7 @@ export default function PhotoStudio({
     template,
     backdrop: type === "social" ? (socialBackdrop ?? backdrop) : backdrop,
     light,
+    edgeBlend,
     shadowLevel,
     headline,
     tag,
@@ -284,6 +286,7 @@ export default function PhotoStudio({
     id,
     backdrop,
     shadowLevel,
+    edgeBlend,
     light,
     headline,
     tag,
@@ -442,6 +445,7 @@ export default function PhotoStudio({
               photography={photography}
               canvas={canvas}
               settings={settings}
+              setEdgeBlend={setEdgeBlend}
               subject={subject.value}
               ready={ready && type === "studio"}
               onApply={onApply}
@@ -633,6 +637,15 @@ export default function PhotoStudio({
                 value={light}
                 set={setLight}
               />
+              {mode !== "Original" && (
+                <Range
+                  label="Edge blend"
+                  min={0}
+                  max={100}
+                  value={edgeBlend}
+                  set={setEdgeBlend}
+                />
+              )}
               {mode !== "Original" && (
                 <Range
                   label="Shadow"

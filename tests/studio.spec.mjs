@@ -273,6 +273,20 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   const violet = page.waitForEvent("download");
   await click("Save scene JPG");
   await (await violet).saveAs("test-results/scene-violet.jpg");
+  const edge = panel.getByLabel("Scene edge blend");
+  await expect(edge).toHaveValue("72");
+  await edge.press("Home");
+  await expect(panel.getByLabel("Edge blend", { exact: true })).toHaveValue(
+    "0",
+  );
+  const rawEdge = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await rawEdge).saveAs("test-results/edge-raw.jpg");
+  await edge.press("End");
+  await expect(edge).toHaveValue("100");
+  const fullEdge = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await fullEdge).saveAs("test-results/edge-full.jpg");
   const direction = panel.getByLabel("Shadow direction");
   await direction.selectOption("-1");
   const reverse = page.waitForEvent("download");
