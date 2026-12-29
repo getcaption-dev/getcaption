@@ -1,6 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { matte, formats } from "../lib/product-shot.mjs";
+import { blendRim } from "../lib/edge-blend.mjs";
+test("rim removes light spill without changing the core, erased background or narrow lines", () => {
+  const n = 96;
+  const raw = new Uint8ClampedArray(n * n * 4);
+  const index = (x, y = 48) => (y * n + x) * 4;
+  const background = new Uint8ClampedArray(raw.length);
+  for (let y = 0; y < n; y++) {
+    for (let x = 24; x < 72; x++)
+      raw.set(
+        x === 24 ? [244, 235, 253, 255] : [98, 62, 145, 255],
+        index(x, y),
+      );
+    raw.set([245, 209, 230, 255], index(12, y));
+  }
+  const edited = raw.slice();
+  blendRim(edited, background, n, n, 8, 0);
+  assert.deepEqual(edited, raw);
+  blendRim(edited, background, n, n, 8, 72);
+  assert.ok(edited[index(24)] < 190);
+  for (const x of [12, 23, 48, 74])
+    assert.deepEqual(
+      edited.slice(index(x), index(x) + 4),
+      raw.slice(index(x), index(x) + 4),
+    );
+  assert.ok(edited[index(24) + 3] > 200);
+});
 test("studio isolates connected product while dropping a speck and keeping its interior", () => {
   const w = 32,
     pixels = new Uint8ClampedArray(w * w * 4).fill(255);

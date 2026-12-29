@@ -24,6 +24,7 @@ export default function SceneStudio({
   canvas,
   subject,
   settings,
+  setEdgeBlend,
   onApply,
   ready,
   demoTilt,
@@ -73,6 +74,7 @@ export default function SceneStudio({
     ready,
     settings.scale,
     settings.shadowLevel,
+    settings.edgeBlend,
     settings.light,
     settings.mode,
     gloss,
@@ -83,6 +85,7 @@ export default function SceneStudio({
   }, [
     subject,
     settings.light,
+    settings.edgeBlend,
     settings.scale,
     settings.shadowLevel,
     settings.backdrop,
@@ -309,6 +312,25 @@ export default function SceneStudio({
                   <option value={-1}>Left · light from right</option>
                 </select>
               </label>
+            )}
+            {settings.mode !== "Original" && (
+              <>
+                <label className="shotRange">
+                  Edge blend <span>{settings.edgeBlend}%</span>
+                  <input
+                    type="range"
+                    aria-label="Scene edge blend"
+                    min="0"
+                    max="100"
+                    value={settings.edgeBlend}
+                    onChange={(e) => setEdgeBlend(Number(e.target.value))}
+                  />
+                </label>
+                <small>
+                  Blends the rim with the background in Studio and Social. Set
+                  to 0 for the original cutout.
+                </small>
+              </>
             )}
             {settings.mode !== "Original" && !result?.violet && (
               <label className="shotRange">
