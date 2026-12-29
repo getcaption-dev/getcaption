@@ -1,4 +1,5 @@
 import Library from "../components/Library";
+import ToolLinks from "../components/ToolLinks";
 import Markets from "../components/Markets";
 import { tiers, languages } from "../lib/plans.mjs";
 import Voices from "../components/Voices";
@@ -172,6 +173,28 @@ export default function Studio({ auth, ai, store, checkoutEnabled, images }) {
   const editor = useRef();
   const photoPanel = useRef();
   const [studioOpen, setStudioOpen] = useState(false);
+  useEffect(() => {
+    function openPhotoLink() {
+      if (location.hash !== "#photos") return;
+      setStudioOpen(true);
+      focusSection(photoPanel);
+    }
+    openPhotoLink();
+    window.addEventListener("hashchange", openPhotoLink);
+    if (location.hash === "#brief") {
+      try {
+        const data = JSON.parse(sessionStorage.getItem("gc.tool"));
+        sessionStorage.removeItem("gc.tool");
+        if (validProduct(data)) {
+          setProduct(data);
+          setAI(Boolean(ai));
+          setItem(null);
+          focusSection(editor);
+        }
+      } catch {}
+    }
+    return () => window.removeEventListener("hashchange", openPhotoLink);
+  }, [ai]);
   const dialog = useRef();
   function notify(text) {
     clearTimeout(timer.current);
@@ -922,6 +945,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled, images }) {
             </div>
           </section>
         )}
+        <ToolLinks />
         <footer>
           <span>© GetCaption</span>
           <a href="/guide">Seller guide</a>

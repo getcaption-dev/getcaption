@@ -28,14 +28,14 @@ export default function SceneStudio({
   ready,
   demoTilt,
 }) {
-  const [scene, choose] = useState("cafe"),
+  const [scene, choose] = useState(photography?.reshoot ? "studio" : "cafe"),
     [consent, confirm] = useState(false),
     [busy, setBusy] = useState(false),
     [error, warn] = useState(""),
     [result, setResult] = useState(null);
   const [angle, setAngle] = useState(demoTilt ? -17 : 0),
     [gloss, setGloss] = useState(0);
-  const [opened, setOpened] = useState(false);
+  const [opened, setOpened] = useState(Boolean(photography?.landing));
   const obj = useMemo(() => {
     if (!opened || !ready || !subject || result?.fixed) return null;
     try {
@@ -150,6 +150,7 @@ export default function SceneStudio({
   return (
     <details
       className="sceneBox"
+      open={opened}
       onToggle={(e) => setOpened(e.currentTarget.open)}
     >
       <summary>Scene studio · AI & local</summary>
@@ -234,9 +235,13 @@ export default function SceneStudio({
           </>
         ) : (
           <small>
-            {photography?.enabled
-              ? "Sign in with Pro or Business to generate images."
-              : "AI photography is offline. Local backgrounds are available."}
+            {photography?.landing ? (
+              <a href="/#photos">Open AI studio for generated scenes →</a>
+            ) : photography?.enabled ? (
+              "Sign in with Pro or Business to generate images."
+            ) : (
+              "AI photography is offline. Local backgrounds are available."
+            )}
           </small>
         )}
       </fieldset>
