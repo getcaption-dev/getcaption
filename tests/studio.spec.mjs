@@ -95,6 +95,13 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   const click = (name) =>
     panel.getByRole("button", { name, exact: true }).click();
   await expect(preview).toHaveAttribute("width", "1600");
+  await panel.locator(".sceneBox summary").click();
+  await click("Try sunlit marble · Free");
+  await expect(panel.getByLabel("Scene preview")).toBeVisible();
+  const sample = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await sample).saveAs("test-results/scene-marble.jpg");
+  await panel.locator(".sceneBox summary").click();
   for (const type of ["social", "market"]) {
     await click(type === "social" ? "Social" : "Marketplace");
     if (type === "social") {

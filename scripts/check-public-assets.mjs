@@ -7,7 +7,7 @@ const git = (...args) =>
 const known =
   /\b(?:sk-(?:proj-|svcacct-)?[\w-]{30,}|sb_secret_[\w-]{20,}|polar_(?:oat|pat|sat|cst|mst)_[\w-]{20,}|whsec_[\w+/=-]{20,}|GOCSPX-[\w-]{18,}|gh[pousr]_[\w]{30,}|github_pat_[\w]{30,}|eyJ[\w-]{15,}\.[\w-]{15,}\.[\w-]{16,})|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/;
 const server =
-  /\b(?:OPENAI_API_KEY|POLAR_ACCESS_TOKEN|POLAR_SUBSCRIPTION_TOKEN|POLAR_WEBHOOK_SECRET|SUPABASE_SECRET_KEY|GOOGLE_CLIENT_SECRET|NEXTAUTH_SECRET|ACCOUNT_SECRET)\b/;
+  /\b(?:OPENAI_API_KEY|OPENAI_IMAGE_KEY|POLAR_ACCESS_TOKEN|POLAR_SUBSCRIPTION_TOKEN|POLAR_WEBHOOK_SECRET|SUPABASE_SECRET_KEY|GOOGLE_CLIENT_SECRET|NEXTAUTH_SECRET|ACCOUNT_SECRET)\b/;
 const tracked = git("ls-files", "-z");
 const assets = readdirSync(".next/static", {
   recursive: true,

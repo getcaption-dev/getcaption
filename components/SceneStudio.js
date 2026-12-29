@@ -61,7 +61,11 @@ export default function SceneStudio({
     try {
       const snapshot = document.createElement("canvas");
       snapshot.width = snapshot.height = 1024;
-      if (file) image = (await readPhotoFile(file)).image;
+      if (file === "sample") {
+        image = new Image();
+        image.src = "/sunlit-marble.jpg";
+        await image.decode();
+      } else if (file) image = (await readPhotoFile(file)).image;
       else {
         const jpeg = await photography.run(
           "scene",
@@ -100,6 +104,17 @@ export default function SceneStudio({
     <details className="sceneBox">
       <summary>Scene studio · AI & local</summary>
       <fieldset disabled={busy}>
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => render("sample")}
+        >
+          Try sunlit marble · Free
+        </button>
+        <small>
+          Use the built-in AI backdrop with your current cutout. No upload or
+          credits.
+        </small>
         <label>
           Use your own background · Free
           <input
