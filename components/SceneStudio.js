@@ -39,7 +39,7 @@ export default function SceneStudio({
   const [opened, setOpened] = useState(Boolean(photography?.landing));
   const [side, setSide] = useState(1);
   const [relight, setRelight] = useState(65);
-  const [reduction, setReduction] = useState(82);
+  const [reduction, setReduction] = useState(100);
   const [finish, setFinish] = useState("balanced");
   const reference = useRef(null);
   const [prepared, setPrepared] = useState(null);
@@ -235,7 +235,7 @@ export default function SceneStudio({
           disabled={!ready}
           onClick={() => {
             setGloss(0);
-            setSide(1);
+            setSide(-1);
             setResult({ violet: true, name: "Violet matte" });
             warn("");
           }}
@@ -287,9 +287,9 @@ export default function SceneStudio({
               />
             </label>
             <small>
-              Softens existing highlights and shadows before local lighting or
-              an AI reshoot. Lower this for printed patterns. Use Refine edges
-              for shadows outside the product.
+              Lifts shaded areas toward the bright side before adding new light.
+              Lower this for printed patterns. Use Refine edges for shadows
+              outside the product.
             </small>
           </>
         )}
@@ -388,14 +388,14 @@ export default function SceneStudio({
             </label>
             {settings.mode !== "Original" && (
               <label>
-                Shadow direction
+                Light direction
                 <select
-                  aria-label="Shadow direction"
+                  aria-label="Light direction"
                   value={side}
                   onChange={(e) => setSide(Number(e.target.value))}
                 >
-                  <option value={1}>Right · light from left</option>
-                  <option value={-1}>Left · light from right</option>
+                  <option value={1}>Light from left · shadow right</option>
+                  <option value={-1}>Light from right · shadow left</option>
                 </select>
               </label>
             )}

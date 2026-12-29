@@ -22,12 +22,13 @@ test("source reduction is independent of the next key and preserves fine print",
   lightPixels(b, 80, 80, [244, 224, 221], -1, 0, 100, "metal");
   assert.deepEqual(a, b);
   assert.equal(a[idx(16)], 6);
+  assert.ok(a[idx(22)] >= 166 + 40 - 22);
   assert.ok(Math.abs(a[idx(22)] - a[idx(57)]) < 5);
 });
 test("the three surface finishes have different highlight profiles", () => {
   const profiles = ["metal", "gloss", "matte"].map((finish) => {
     const a = sample();
-    lightPixels(a, 80, 80, room, 1, 65, 82, finish);
+    lightPixels(a, 80, 80, room, 1, 65, 100, finish);
     return a[idx(25)];
   });
   assert.equal(new Set(profiles).size, 3);
