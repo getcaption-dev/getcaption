@@ -21,7 +21,9 @@ const e = {
   POLAR_PRO_YEAR_ID: id(2),
   POLAR_BUSINESS_MONTH_ID: id(3),
   POLAR_BUSINESS_YEAR_ID: id(4),
-  POLAR_CREDITS_ID: id(5),
+  POLAR_CREDITS_50_ID: id(5),
+  POLAR_CREDITS_150_ID: id(6),
+  POLAR_CREDITS_500_ID: id(7),
   POLAR_ACCESS_TOKEN: "fixture",
   POLAR_WEBHOOK_SECRET: "k".repeat(32),
   ACCOUNT_SECRET: "a".repeat(32),
@@ -43,7 +45,7 @@ const sub = {
   ...base,
   id: id(8),
   status: "active",
-  amount: 999,
+  amount: 2999,
   recurring_interval: "month",
   recurring_interval_count: 1,
   current_period_end: new Date(Date.now() + 86400000).toISOString(),
@@ -57,10 +59,10 @@ const order = {
   billing_reason: "subscription_create",
   subscription: sub,
   subscription_id: sub.id,
-  subtotal_amount: 999,
-  net_amount: 999,
+  subtotal_amount: 2999,
+  net_amount: 2999,
   tax_amount: 0,
-  total_amount: 999,
+  total_amount: 2999,
   discount_amount: 0,
   refunded_amount: 0,
 };
@@ -89,7 +91,7 @@ test("Polar rejects mode mismatch, wrong totals and untrusted redirects", async 
   assert.equal(configured({ ...e, VERCEL_ENV: "production" }), false);
   assert.equal(configured({ ...e, STORE_MODE: "live" }), false);
   const result = {
-    amount: 999,
+    amount: 2999,
     currency: "usd",
     organization_id: id(9),
     product_id: id(1),
@@ -105,7 +107,7 @@ test("Polar rejects mode mismatch, wrong totals and untrusted redirects", async 
           recurring_interval: "month",
           recurring_interval_count: 1,
           prices: [
-            { amount_type: "fixed", price_currency: "usd", price_amount: 999 },
+            { amount_type: "fixed", price_currency: "usd", price_amount: 2999 },
           ],
         }),
       },
@@ -150,13 +152,15 @@ test("Polar signed payments require a matching organization, customer, price and
   ])
     await assert.rejects(verify("order.paid", { ...order, ...patch }));
 });
-test("five distinct checkout products bind the signed-in customer", () => {
+test("seven distinct checkout products bind the signed-in customer", () => {
   for (const [i, sku] of [
     "pro_month",
     "pro_year",
     "business_month",
     "business_year",
-    "credits",
+    "credits_50",
+    "credits_150",
+    "credits_500",
   ].entries()) {
     const payload = checkoutPayload(actor, e, sku);
     assert.deepEqual(payload.products, [id(i + 1)]);
@@ -165,10 +169,10 @@ test("five distinct checkout products bind the signed-in customer", () => {
   }
   assert.throws(() => checkoutPayload(actor, e, "other"));
 });
-test("CSV templates round trip, reject over 500 products and escape formulas", () => {
+test("CSV templates round trip, reject over 1000 products and escape formulas", () => {
   const rows = parseCatalog(toCsv());
   assert.deepEqual(rows, examples);
-  assert.throws(() => parseCatalog(toCsv(Array(501).fill(rows[0]))));
+  assert.throws(() => parseCatalog(toCsv(Array(1001).fill(rows[0]))));
   assert.throws(() => parseCatalog("a,b\nfoo,bar"));
   assert.match(toCsv([{ ...rows[0], name: "=1+1" }]), /'=1\+1/);
   for (const product of rows) {
@@ -188,7 +192,7 @@ test("one atomic reservation for a full kit, reject foreign input and bad output
     NEXTAUTH_SECRET: "b".repeat(32),
   };
   let calls = 0;
-  async function run(body, output) {
+  async function run(body, output, plan = "free", finish = "stop") {
     const req = {
       method: "POST",
       headers: { origin: e.NEXTAUTH_URL, "content-type": "application/json" },
@@ -215,13 +219,30 @@ test("one atomic reservation for a full kit, reject foreign input and bad output
         if (url.includes("supabase"))
           return Response.json({
             status: "ok",
-            plan: "free",
+            plan,
             remaining: 2,
             credits: 0,
           });
-        assert.equal(JSON.parse(o.body).max_completion_tokens, 1200);
+        const payload = JSON.parse(o.body);
+        assert.equal(payload.max_completion_tokens, 1200);
+        assert.equal(
+          payload.model,
+          plan === "free" ? "gpt-6-luna" : "gpt-5.4-mini",
+        );
+        assert.equal(payload.reasoning_effort, "none");
+        assert.equal(payload.store, false);
+        assert.equal(payload.response_format.json_schema.strict, true);
+        assert.deepEqual(
+          payload.response_format.json_schema.schema.required,
+          labels,
+        );
         return Response.json({
-          choices: [{ message: { content: JSON.stringify(output) } }],
+          choices: [
+            {
+              finish_reason: finish,
+              message: { content: JSON.stringify(output) },
+            },
+          ],
         });
       },
     );
@@ -237,6 +258,19 @@ test("one atomic reservation for a full kit, reject foreign input and bad output
   assert.deepEqual(result.data.captions, fields);
   assert.equal(calls, 2);
   assert.equal((await run(product, {})).code, 502);
+  const valid = Object.fromEntries(labels.map((key, i) => [key, fields[i]]));
+  for (const plan of ["pro", "business"]) {
+    assert.equal((await run(product, valid, plan)).code, 200);
+  }
+  for (const patch of [
+    { "Ad B": valid["Ad A"].toUpperCase() },
+    { "Social caption": "No tag" },
+    { Headline: " ".repeat(3) },
+    { "Ad C": "X".repeat(121) },
+    { unexpected: "extra" },
+  ])
+    assert.equal((await run(product, { ...valid, ...patch })).code, 502);
+  assert.equal((await run(product, valid, "free", "length")).code, 502);
 });
 
 test("live checkout stays off outside a canonical production deployment", () => {
@@ -277,9 +311,9 @@ test("only sandbox can open checkout before AI readiness and launch approval", a
 
 test("paid orders match the catalog for inclusive and exclusive taxes", async () => {
   for (const [subtotal_amount, net_amount, total_amount] of [
-    [908, 908, 999],
-    [999, 908, 999],
-    [999, 999, 1090],
+    [2908, 2908, 2999],
+    [2999, 2908, 2999],
+    [2999, 2999, 3090],
   ]) {
     const p = await verify("order.paid", {
       ...order,
@@ -294,7 +328,7 @@ test("paid orders match the catalog for inclusive and exclusive taxes", async ()
     { tax_amount: -1, total_amount: 998 },
     { total_amount: 998 },
     { tax_amount: 91, net_amount: 909 },
-    { subtotal_amount: 908, net_amount: 908, total_amount: 908 },
+    { subtotal_amount: 2908, net_amount: 2908, total_amount: 2908 },
   ])
     await assert.rejects(verify("order.paid", { ...order, ...patch }));
 });

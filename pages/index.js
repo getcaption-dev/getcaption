@@ -1,3 +1,5 @@
+import Library from "../components/Library";
+import Markets from "../components/Markets";
 import { tiers, languages } from "../lib/plans.mjs";
 import Voices from "../components/Voices";
 import Plans from "../components/Plans";
@@ -19,11 +21,11 @@ import {
   RefreshCw,
   Save,
   Sparkles,
-  Trash2,
   Undo2,
   X,
   LoaderCircle,
   PenLine,
+  Globe2,
 } from "lucide-react";
 import {
   categories,
@@ -35,11 +37,24 @@ import {
 } from "../lib/options.mjs";
 import { draft, examples, download, publishText } from "../lib/studio.mjs";
 
-export async function getServerSideProps({ res }) {
+export async function getServerSideProps({ res, query }) {
+  res.setHeader("Cache-Control", "private,no-store");
+  // A hosting redirect may forward the provider's query to the home page.
+  // Strip it before rendering HTML or loading any subresources.
+  if ("code" in query && ("state" in query || "iss" in query)) {
+    res.setHeader("Referrer-Policy", "no-referrer");
+    // Netlify can reattach the query to HTTP redirects. Navigate from a
+    // static, resource-free page instead. Never echo the incoming URL.
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("X-Robots-Tag", "noindex");
+    res.end(
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=/"><title>GetCaption</title></head><body><a href="/" rel="noreferrer">Continue to GetCaption</a></body></html>',
+    );
+    return { props: {} };
+  }
   const { configured } = await import("../lib/commerce.mjs");
   const { authReady } = await import("../lib/auth");
   const { ready } = await import("../lib/gate.mjs");
-  res.setHeader("Cache-Control", "private,no-store");
   return {
     props: {
       checkoutEnabled: process.env.CHECKOUT_ENABLED === "true",
@@ -89,7 +104,11 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
   const [item, setItem] = useState(null);
   const [saved, setSaved] = useState([]);
   const [panel, setPanel] = useState("");
-  const [query, setQuery] = useState("");
+  const [brief, setBrief] = useState(null);
+  function localize(source) {
+    setBrief(source);
+    open("Localize copy");
+  }
   const [useAI, setAI] = useState(false);
   const [account, setAccount] = useState(null);
   const tier = tiers[account?.plan] || tiers.free;
@@ -135,7 +154,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     return () => clearTimeout(timer.current);
   }, []);
   async function refresh(signal) {
-    if (!session || (!store && !ai)) return false;
+    if (!session) return false;
     try {
       const r = await fetch(store ? "/api/billing/access" : "/api/checkUsage", {
         signal,
@@ -165,7 +184,6 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     return signIn("google", { callbackUrl: location.origin + "/" });
   }
   function open(key) {
-    setQuery("");
     setPanel(key);
     dialog.current.showModal();
     dialog.current.scrollTop = 0;
@@ -290,9 +308,6 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     }
   }
 
-  const found = saved.filter((x) =>
-    x.product.name.toLowerCase().includes(query.toLowerCase()),
-  );
   return (
     <>
       <Head>
@@ -358,6 +373,9 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
             <p>
               Turn one product brief into ads, product pages and social posts.
             </p>
+            <button className="marketsLaunch" onClick={() => localize(product)}>
+              <Globe2 /> Translate for local markets <ArrowRight />
+            </button>
           </div>
           <div className="art">
             <img
@@ -509,7 +527,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               </button>
               {useAI && (
                 <small>
-                  {tier.name} · {tier.limit} AI actions per{" "}
+                  {tier.name} · {tier.limit} AI credits per{" "}
                   {tier.voices ? "month" : "day"}{" "}
                   {account
                     ? " · " +
@@ -563,6 +581,9 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 <h2>{item.product.name}</h2>
               </div>
               <div className="row actions">
+                <button onClick={() => localize(item.product)}>
+                  <Globe2 /> Localize
+                </button>
                 <button onClick={() => copy(publishText(item))}>
                   <Copy />
                   Copy all
@@ -661,6 +682,8 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
         </footer>
       </main>
       <dialog
+        className={panel === "Localize copy" ? "marketsDialog" : ""}
+        onClose={() => setPanel("")}
         ref={dialog}
         aria-label={panel}
         onClick={(e) => {
@@ -674,7 +697,17 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               <X />
             </button>
           </div>
-          {panel === "Plans" ? (
+          {panel === "Localize copy" ? (
+            <Markets
+              onPlans={() => open("Plans")}
+              product={brief}
+              ai={ai}
+              session={session}
+              tier={tier}
+              request={request}
+              login={login}
+            />
+          ) : panel === "Plans" ? (
             <Plans
               ai={ai}
               account={account}
@@ -709,51 +742,19 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               </button>
             </>
           ) : panel === "Library" ? (
-            <>
-              <p>
-                Stored only in this browser. Avoid saving private data on shared
-                devices.
-              </p>
-              <input
-                placeholder="Search products"
-                aria-label="Search products"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {!found.length && (
-                <p>{query ? "No matches." : "No saved copy yet."}</p>
-              )}
-              {found.map((x) => (
-                <div className="entry row between" key={x.id}>
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      close();
-                      const { voice: savedVoice, ...input } = x.product;
-                      setProduct(input);
-                      setVoice(savedVoice || "");
-                      setAI(ai && x.source === "AI");
-                      show(x);
-                    }}
-                  >
-                    {x.product.name}
-                    <small>
-                      {new Date(x.id).toLocaleDateString("en-US")} ·{" "}
-                      {x.product.tone}
-                    </small>
-                  </button>
-                  <button
-                    aria-label="Remove saved set"
-                    onClick={() => {
-                      if (confirm("Remove this set from your library?"))
-                        persist(saved.filter((y) => y.id !== x.id));
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              ))}
-            </>
+            <Library
+              saved={saved}
+              busy={busy}
+              persist={persist}
+              restore={(x) => {
+                close();
+                const { voice: savedVoice, ...input } = x.product;
+                setProduct(input);
+                setVoice(savedVoice || "");
+                setAI(ai && x.source === "AI");
+                show(x);
+              }}
+            />
           ) : (
             <>
               <h3>1. Introduce your product</h3>
@@ -772,7 +773,8 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               <h3>3. Save or export</h3>
               <p>
                 Save before switching products. Your library is local to this
-                browser. Export a TXT file to keep a backup.
+                browser. Download a TXT file or select saved sets in Library to
+                export a CSV.
               </p>
               <button className="primary" onClick={close}>
                 Get started <ArrowRight />

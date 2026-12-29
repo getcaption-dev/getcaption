@@ -1,6 +1,127 @@
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import Papa from "papaparse";
+test("market previews keep names, isolate translations and export only active channels", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await page.getByText("Translate for local markets").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Local features")).toHaveValue(/600 ml/);
+  await expect(dialog.getByText(/#텀블러/).first()).toBeVisible();
+  await dialog.getByLabel("Sell in").selectOption("JP");
+  await expect(
+    dialog.getByText("Rakuten", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Local features")).toHaveValue(/ストロー/);
+  await page.setViewportSize({ width: 1280, height: 1450 });
+  await dialog.screenshot({ path: "test-results/market-studio.png" });
+  await expect(dialog.getByText("Export CSV")).toBeDisabled();
+  await dialog.getByLabel("Sell in").selectOption("KR");
+  await expect(
+    dialog.getByRole("button", { name: "Etsy", exact: true }),
+  ).toBeDisabled();
+  const download = page.waitForEvent("download");
+  await dialog.getByText("Export CSV").click();
+  const data = Papa.parse(
+    await readFile(await (await download).path(), "utf8"),
+    { header: true },
+  ).data;
+  expect(new Set(data.map((row) => row.channel)).size).toBe(1);
+  expect(
+    data.every(
+      (row) =>
+        row.product === "Cloud Tumbler" &&
+        row.market === "KR" &&
+        row.channel === "Instagram",
+    ),
+  ).toBeTruthy();
+  await page.setViewportSize({ width: 320, height: 820 });
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.getByLabel("Original features").fill("Blue 50 ml");
+  await expect(dialog.getByLabel("Local features")).toHaveValue("");
+  await expect(dialog.getByText("Export CSV")).toBeDisabled();
+  await dialog.getByLabel("Local features").fill("ブルー 50 ml");
+  await dialog.getByLabel("Local audience").fill("旅行好きの方");
+  await expect(dialog.getByText("Export CSV")).toBeEnabled();
+  await dialog.getByLabel("Sell in").selectOption("FR");
+  await expect(dialog.getByLabel("Local features")).toHaveValue("");
+  expect((await request.post("/api/translate", { data: {} })).status()).toBe(
+    503,
+  );
+});
+
+test("library searches edited copy and exports only selected sets across filters", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.goto("/");
+  for (const [name, copy] of [
+    ["Cloud Tumbler", "=1+2"],
+    ["Dew Drop Serum", "아침, 수분 케어"],
+    ["Jeju Matcha Latte", "Smooth tea"],
+  ]) {
+    await page.getByText(name, { exact: true }).first().click();
+    await page.locator("#out0").fill(copy);
+    await page.getByText("Save", { exact: true }).click();
+  }
+  await page.reload();
+  const library = page.getByRole("button", { name: "Library", exact: true });
+  await library.click();
+  const search = page.getByLabel("Search products");
+  const csv = page.getByRole("button", { name: /Export CSV/ });
+  await expect(csv).toBeDisabled();
+  await search.fill("수분 serum");
+  await page.getByText("Select 1 found").click();
+  await search.fill("TUMBLER");
+  await expect(
+    page.getByRole("status").filter({ hasText: /outside this search/ }),
+  ).toBeVisible();
+  await page.getByLabel("Select Cloud Tumbler").check();
+  await expect(csv).toHaveText(/\(2\)/);
+  expect(
+    await page
+      .locator("dialog")
+      .evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const file = page.waitForEvent("download");
+  await csv.click();
+  const data = await readFile(await (await file).path(), "utf8");
+  const { data: rows, errors } = Papa.parse(data, { header: true });
+  expect(errors).toEqual([]);
+  expect(rows.map((x) => x.name)).toEqual(["Dew Drop Serum", "Cloud Tumbler"]);
+  expect(rows.map((x) => x["Ad A"])).toEqual(["아침, 수분 케어", "'=1+2"]);
+  expect(Object.keys(rows[0])).toHaveLength(15);
+  await page.getByText("Clear all", { exact: true }).click();
+  await expect(csv).toBeDisabled();
+  await search.fill("");
+  await page.getByText("Select 3 sets").click();
+  await page.keyboard.press("Escape");
+  await library.click();
+  await expect(csv).toBeDisabled();
+});
+test("strip forwarded OAuth parameters before rendering the studio", async ({
+  request,
+  page,
+}) => {
+  const response = await request.get("/?code=demo-code&state=demo-state", {
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(200);
+  expect(response.headers().location).toBeUndefined();
+  expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(response.headers()["cache-control"]).toContain("no-store");
+  expect(await response.text()).not.toMatch(/demo-code|demo-state|<script/);
+  await page.goto("/?code=demo-code&state=demo-state");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("button", { name: "Library" })).toBeVisible();
+  expect((await request.get("/?checkout=return")).status()).toBe(200);
+});
 for (const width of [1440, 390, 768, 320]) {
   test("studio " + width, async ({ page, request }) => {
     const errors = [];
@@ -63,8 +184,14 @@ test("offline preview and guide work without the network", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.context().setOffline(true);
-  await page.goto(pathToFileURL(resolve("../GetCaption-Preview.html")).href);
-  await page.getByText("Dew Drop Serum", { exact: true }).click();
+  await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  await page.getByText("Translate for local markets").click();
+  await expect(
+    page.getByRole("dialog").getByLabel("Local features"),
+  ).toHaveValue(/600 ml/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: /Beauty Dew Drop Serum/ }).click();
   await expect(page.locator("#out0")).toHaveValue(/dropper/);
   await page.getByText("Seller guide").click();
   await expect(page.getByRole("heading").first()).toHaveText(/storefront/);
@@ -135,11 +262,14 @@ test("monthly and annual plans display consistent price and credit pack on mobil
     await page.setViewportSize({ width, height: 940 });
     await page.goto("/");
     await page.getByText("Pricing").click();
-    await expect(page.locator(".tier.business strong")).toHaveText("$29.99");
+    await expect(page.locator(".tier.business strong")).toHaveText("$69.99");
+    await expect(page.locator(".tier.pro strong")).toHaveText("$29.99");
     await page.getByRole("button", { name: /Annual/ }).click();
-    await expect(page.locator(".tier.business strong")).toHaveText("$287.90");
-    await expect(page.locator(".tier.pro strong")).toHaveText("$95.90");
-    await expect(page.locator(".pack")).toContainText("$4.99");
+    await expect(page.locator(".tier.business strong")).toHaveText("$671.90");
+    await expect(page.locator(".tier.pro strong")).toHaveText("$287.90");
+    await expect(page.locator(".pack")).toContainText("$6.99");
+    for (const price of ["$14.99", "$39.99"])
+      await expect(page.locator(".pack")).toContainText(price);
     expect(
       await page
         .locator("dialog")
@@ -148,11 +278,18 @@ test("monthly and annual plans display consistent price and credit pack on mobil
     await page.screenshot({ path: "test-results/plans-" + width + ".png" });
   }
 });
-test("AdSense verification does not turn on advertising",async({page,request})=>{
-  await page.goto("/")
-  await expect(page.locator('meta[name="google-adsense-account"]')).toHaveAttribute('content','ca-pub-7188865346096419')
-  const ads=await request.get('/ads.txt')
-  expect((await ads.text()).trim()).toBe('google.com, pub-7188865346096419, DIRECT, f08c47fec0942fa0')
-  await page.goto('/guide')
-  await expect(page.locator('script[src*="googlesyndication"]')).toHaveCount(0)
-})
+test("AdSense verification does not turn on advertising", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.locator('meta[name="google-adsense-account"]'),
+  ).toHaveAttribute("content", "ca-pub-7188865346096419");
+  const ads = await request.get("/ads.txt");
+  expect((await ads.text()).trim()).toBe(
+    "google.com, pub-7188865346096419, DIRECT, f08c47fec0942fa0",
+  );
+  await page.goto("/guide");
+  await expect(page.locator('script[src*="googlesyndication"]')).toHaveCount(0);
+});

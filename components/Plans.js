@@ -1,18 +1,9 @@
-import { tiers, money, products, checkoutAvailable } from "../lib/plans.mjs";
+import { tiers, money, packs, checkoutAvailable } from "../lib/plans.mjs";
 import { useState, useEffect } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
-import { toCsv, parseCatalog } from "../lib/csv.mjs";
+import { saveCsv as save, toCsv, parseCatalog } from "../lib/csv.mjs";
 import { draft, examples } from "../lib/studio.mjs";
 import { categories, tones } from "../lib/options.mjs";
-function save(csv, name) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([csv], { type: "text/csv;charset=utf-8" }),
-  );
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
 export default function Plans({
   checkoutEnabled,
   store,
@@ -72,8 +63,8 @@ export default function Plans({
     setRows([]);
     if (!file) return;
     try {
-      if (file.size > 1200000) throw Error("Choose a file below 1.2 MB.");
-      const values = parseCatalog(await file.text(), pro ? tier.rows : 500);
+      if (file.size > 3000000) throw Error("Choose a file below 3 MB.");
+      const values = parseCatalog(await file.text(), pro ? tier.rows : 1000);
       setRows(values);
       setMessage(
         values.length +
@@ -93,7 +84,7 @@ export default function Plans({
           <strong>{tier.name} plan</strong>
           {account && (
             <p>
-              {account.remaining} included AI actions left · {account.credits}{" "}
+              {account.remaining} included AI credits left · {account.credits}{" "}
               extra credits
             </p>
           )}
@@ -130,7 +121,10 @@ export default function Plans({
             (annual ? " per year" : " per month");
           return (
             <section className={"tier " + id} key={id}>
-              <h3>{t.name}</h3>
+              <h3>
+                {t.name}
+                {id === "pro" && <small> · Recommended</small>}
+              </h3>
               <strong>{amount ? money(amount) : "$0"}</strong>{" "}
               {amount > 0 && <small>/{annual ? "year" : "mo"}</small>}
               <p>
@@ -142,15 +136,23 @@ export default function Plans({
               </p>
               <ul>
                 <li>
-                  {t.limit.toLocaleString("en-US")} AI actions /{" "}
+                  {t.limit.toLocaleString("en-US")} AI credits /{" "}
                   {amount ? "month" : "day"}
                 </li>
                 <li>{t.rows} products per CSV</li>
                 <li>
                   {amount ? t.voices + " brand voices" : "Basic templates"}
                 </li>
-                <li>{amount ? "6 AI languages" : "English & Korean"}</li>
-                <li>{amount ? "Advanced AI · Ad-free" : "Standard AI"}</li>
+                <li>
+                  {amount
+                    ? "6 markets · 6 channels"
+                    : "US & Korea · Listing or Instagram"}
+                </li>
+                <li>
+                  {amount
+                    ? "Advanced AI · Ad-free"
+                    : "1 AI translation per day"}
+                </li>
               </ul>
               {plan === id ? (
                 <span className="selectedPlan">Current plan</span>
@@ -175,24 +177,43 @@ export default function Plans({
           );
         })}
       </div>
-      <div className="pack">
-        <div>
-          <strong>100 extra AI credits · $4.99</strong>
-          <small>One-time purchase. Used after your included actions.</small>
-        </div>
-        {available ? (
-          <button
-            className="dark"
-            disabled={busy}
-            onClick={() => run("checkout", "credits")}
-          >
-            Buy credits
-          </button>
-        ) : (
-          <a href={ask("100 credits for " + money(products.credits))}>
-            Ask about credits →
-          </a>
-        )}
+      <p>
+        One generation or rewrite costs 1 credit. AI localization costs 2. A
+        six-channel AI campaign costs 5 on Pro or Business. Templates are free.
+      </p>
+      <h3>Extra credits</h3>
+      <small>
+        One-time purchases carry over and cover any shortfall. Plan restrictions
+        still apply.
+      </small>
+      <div
+        className="pack"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit,minmax(min(150px,100%),1fr))",
+          gap: 12,
+        }}
+      >
+        {Object.entries(packs).map(([sku, { units, price }]) => (
+          <div key={sku}>
+            <strong>
+              {units} credits · {money(price)}
+            </strong>
+            {available ? (
+              <button
+                className="dark"
+                disabled={busy}
+                onClick={() => run("checkout", sku)}
+              >
+                Buy {units} credits
+              </button>
+            ) : (
+              <a href={ask(units + " credits for " + money(price))}>
+                Ask about {units} credits
+              </a>
+            )}
+          </div>
+        ))}
       </div>
       {account?.manage && (
         <>

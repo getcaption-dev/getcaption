@@ -1,0 +1,220 @@
+.studio {
+  padding-top: 18px;
+}
+.banner {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: #26221f;
+  color: white;
+  border-radius: 17px;
+  padding: 24px;
+}
+.banner b,
+.controls,
+.head,
+.chips,
+.grid h4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.banner b {
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: #ff9869;
+}
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+.samples button {
+  color: #98300a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.banner h3 {
+  font-size: clamp(23px, 4vw, 33px);
+  letter-spacing: -0.04em;
+  margin: 10px 0 4px;
+}
+.banner p {
+  color: #e4dcd6;
+  margin: 0;
+  font-size: 14px;
+}
+.banner .globe {
+  position: absolute;
+  right: 4%;
+  width: 230px;
+  height: 230px;
+  top: -26px;
+  transform: rotate(24deg);
+  z-index: -1;
+  stroke: #422318;
+  stroke-width: 1;
+  fill: none;
+}
+.setup {
+  margin: 18px 0 12px;
+  gap: 13px;
+}
+.pickers,
+.compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: center;
+}
+.pickers {
+  grid-template-columns: 1fr auto 1fr;
+  background: #faf7f2;
+  padding: 15px;
+  border-radius: 15px;
+  gap: 12px;
+}
+.pickers svg {
+  margin-top: 21px;
+  color: #d6420e;
+}
+.compare > div {
+  align-self: start;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.studio select {
+  appearance: auto;
+  cursor: pointer;
+}
+.studio label {
+  font-size: 13px;
+}
+.studio input,
+.studio select,
+.studio textarea {
+  margin-top: 6px;
+  padding: 10px 11px;
+  line-height: 1.45;
+}
+.studio textarea {
+  resize: vertical;
+}
+.controls {
+  font-size: 13px;
+}
+.controls span {
+  margin-right: auto;
+  background: #e9f3e2;
+  color: #365720;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 9px;
+}
+.studio small {
+  display: block;
+  color: #696561;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.head {
+  justify-content: space-between;
+  padding: 19px 0 12px;
+  border-top: 1px solid #e8e5e0;
+  margin-top: 22px;
+}
+.head h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.head span {
+  font-size: 14px;
+  font-weight: 400;
+  color: #756f6a;
+}
+.head button,
+.controls button {
+  font-size: 13px;
+  padding: 10px 13px;
+}
+.chips {
+  gap: 6px;
+}
+.chips button {
+  font-size: 13px;
+  border-radius: 50px;
+  padding: 9px 11px;
+  border: 1px solid #e5e0da;
+}
+.chips button[aria-pressed="true"] {
+  color: #98300a;
+  background: #fff1e9;
+  border-color: #ffc5a9;
+}
+.chips svg {
+  width: 15px;
+  height: 15px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.grid section {
+  border: 1px solid #e8e5e0;
+  border-radius: 15px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.grid h4 {
+  margin: 0;
+  justify-content: space-between;
+  font-size: 17px;
+}
+.grid h4 button {
+  font-size: 13px;
+}
+.grid small {
+  margin: 14px 0 5px;
+  font-size: 12px;
+}
+.value {
+  white-space: pre-line;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.studio [role="alert"] {
+  color: #b32510;
+}
+@media (max-width: 650px) {
+  .pickers,
+  .compare,
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .pickers svg {
+    display: none;
+  }
+  .banner .globe {
+    opacity: 0.25;
+    right: -100px;
+  }
+  .banner {
+    padding: 18px;
+  }
+  .compare > div + div {
+    border-top: 1px dashed #c8bcb4;
+    padding-top: 14px;
+  }
+  .controls span {
+    margin-right: 0;
+  }
+}

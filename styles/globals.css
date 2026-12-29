@@ -161,6 +161,20 @@ nav button {
   padding: 42px 6% 42px 3%;
   isolation: isolate;
 }
+.marketsLaunch {
+  color:#a83108;
+  margin-top:14px;
+  padding:9px 14px;
+  background:#fff1e6;
+  border:1px solid #f4cfb9;
+  font-size:14px;
+  border-radius:30px;
+}
+dialog.marketsDialog {width:min(940px,95vw);max-height:92dvh}
+@media(max-width:650px){
+  dialog.marketsDialog .modal{padding:16px}
+  .marketsLaunch{font-size:12px;padding:8px 10px;gap:5px}
+}
 .hero:before {
   content: "";
   position: absolute;
@@ -551,18 +565,57 @@ dialog::backdrop {
   margin-top: 25px;
   font-size: 17px;
 }
-.entry {
+.libraryTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.libraryTools .dark {
+  margin-left: auto;
+  padding: 10px 12px;
+}
+.libraryTools button:disabled { cursor: default; }
+.library .entry {
   border-top: 1px solid var(--line);
-  padding: 17px 0;
+  padding: 16px 4px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 20px minmax(0, 1fr) 30px;
+  gap: 12px;
 }
-.entry:first-of-type {
-  margin-top: 22px;
+.library .entry:has(:checked) { background: #fff6ef; }
+.library input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  accent-color: #bf390a;
+  cursor: pointer;
+  appearance: auto;
 }
-.entry button:first-child {
+.libraryOpen {
   flex-direction: column;
   align-items: start;
+  text-align: left;
   overflow-wrap: anywhere;
   min-width: 0;
+  gap: 5px;
+}
+.libraryOpen span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .libraryTools { justify-content: space-between; }
+  .libraryTools .dark { width: 100%; }
 }
 .toast {
   position: fixed;

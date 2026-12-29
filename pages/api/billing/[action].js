@@ -9,6 +9,7 @@ import {
 } from "../../../lib/commerce.mjs";
 import {
   canonical,
+  isPack,
   products,
   tiers,
   checkoutAvailable,
@@ -16,7 +17,7 @@ import {
 import { ready } from "../../../lib/gate.mjs";
 import { draft } from "../../../lib/studio.mjs";
 import { validProduct } from "../../../lib/options.mjs";
-export const config = { api: { bodyParser: { sizeLimit: "1200kb" } } };
+export const config = { api: { bodyParser: { sizeLimit: "3mb" } } };
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "private,no-store");
   const action = req.query.action;
@@ -56,7 +57,7 @@ export default async function handler(req, res) {
       const sku = req.body?.sku;
       if (typeof sku !== "string" || !Object.hasOwn(products, sku))
         return res.status(400).end();
-      if (subscription && sku !== "credits") return res.status(409).end();
+      if (subscription && !isPack(sku)) return res.status(409).end();
       return res.json({ url: await checkout(actor, e, sku) });
     }
     if (account.plan === "free") return res.status(403).end();

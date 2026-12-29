@@ -16,6 +16,7 @@ create table if not exists gc_private.meters(
  env text,actor text,day date,month date, free_used int not null default 0,paid_used int not null default 0,
  spent int not null default 0, recent timestamptz, primary key(env,actor)
 );
+alter table gc_private.meters add column if not exists translations int not null default 0;
 do $$ declare t text;begin
  foreach t in array array['purchases','memberships','meters'] loop
   execute format('alter table gc_private.%I enable row level security',t);
@@ -30,14 +31,14 @@ declare
  e text:=p->>'env'; o text:=p->>'order'; a text:=p->>'actor'; s text:=p->>'sku'; sub text:=p->>'sub';
 begin
  if e not in ('test','live') or e is null then raise exception 'env'; end if;
- if s not in ('pro_month','pro_year','business_month','business_year','credits') or s is null then raise exception 'sku'; end if;
+ if s not in ('pro_month','pro_year','business_month','business_year','credits','credits_50','credits_150','credits_500') or s is null then raise exception 'sku'; end if;
  if p->>'kind'='order' then
    if a is null or a !~ '^[a-f0-9]{64}$' then raise exception 'actor'; end if;
    insert into gc_private.purchases as old(env,order_id,actor,sku,refunded,binding,paid_until)
    values(e,o,a,s,(p->>'refund')::boolean,p->>'binding',(p->>'until')::timestamptz)
     on conflict(env,order_id) do update set refunded=old.refunded or excluded.refunded where old.actor=excluded.actor and old.sku=excluded.sku and old.binding is not distinct from excluded.binding;
    if not found then raise exception 'ownership';end if;
- elsif p->>'kind'='subscription' and s<>'credits' then
+ elsif p->>'kind'='subscription' and s not like 'credits%' then
    insert into gc_private.memberships as prior values(e,sub,o,s,p->>'state',(p->>'until')::timestamptz,(p->>'changed')::timestamptz)
    on conflict(env,sub_id) do update set order_id=excluded.order_id,sku=excluded.sku,state=excluded.state,until_at=excluded.until_at,changed=excluded.changed
    where prior.changed<excluded.changed;
@@ -45,7 +46,7 @@ begin
  return true;
 end $$;
 
-create or replace function public.gc_membership(p_actor text,p_env text,p_reserve boolean,p_premium boolean default false)
+create or replace function public.gc_membership_v2(p_actor text,p_env text,p_reserve boolean,p_premium boolean default false,p_action text default 'basic')
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  today date:=(statement_timestamp() at time zone 'Asia/Seoul')::date;
@@ -53,20 +54,23 @@ declare
  u gc_private.meters%rowtype;
  tier text:='free'; subscription text; total int; allowance int; available int;
  extra int; status text:='ok'; valid_until timestamptz; state text;
+ cost int; included int; free_pool int; uses_free boolean;
 begin
  if p_actor is null or p_actor !~ '^[a-f0-9]{64}$' or p_env is null or p_env not in ('live','test') or p_reserve is null then raise exception 'bad input'; end if;
+ cost:=case p_action when 'basic' then 1 when 'translate' then 2 when 'bundle' then 5 end;
+ if cost is null or p_premium is null then raise exception 'action';end if;
  if p_reserve then
    insert into gc_private.usage_day values(today,'global:'||p_env,0,null) on conflict do nothing;
    select calls into total from gc_private.usage_day where day=today and actor='global:'||p_env for update;
    insert into gc_private.meters(env,actor) values(p_env,p_actor) on conflict do nothing;
  end if;
  select * into u from gc_private.meters where env=p_env and actor=p_actor;
- if u.day is distinct from today then u.free_used:=0;end if;
+ if u.day is distinct from today then u.free_used:=0;u.translations:=0;end if;
  if u.month is distinct from m then u.paid_used:=0;end if;
  select split_part(s.sku,'_',1),s.sub_id,s.until_at,s.state into tier,subscription,valid_until,state
  from gc_private.memberships s join gc_private.purchases p on p.env=s.env and p.binding=s.order_id and p.sku=s.sku
 
- where s.env=p_env and p.actor=p_actor and not p.refunded and p.sku<>'credits'
+ where s.env=p_env and p.actor=p_actor and not p.refunded and p.sku not like 'credits%'
  and s.state in ('active','cancelled') and s.until_at>now()
  and p.paid_until>=s.until_at
  order by (s.sku like 'business%') desc,s.until_at desc limit 1;
@@ -75,29 +79,45 @@ begin
    select s.sub_id,s.state into subscription,state from gc_private.memberships s join gc_private.purchases p on p.env=s.env and p.binding=s.order_id and p.sku=s.sku
    where s.env=p_env and p.actor=p_actor and s.state not in ('expired','cancelled') order by s.changed desc limit 1;
  end if;
- select greatest(0,count(*)*100-coalesce(u.spent,0)) into extra from gc_private.purchases
- where env=p_env and actor=p_actor and sku='credits' and not refunded;
- allowance:=case tier when 'business' then 1500 when 'pro' then 300 else 3 end;
+ select greatest(0,coalesce(sum(case sku when 'credits' then 100 when 'credits_50' then 50 when 'credits_150' then 150 when 'credits_500' then 500 else 0 end),0)-coalesce(u.spent,0)) into extra from gc_private.purchases
+ where env=p_env and actor=p_actor and sku like 'credits%' and not refunded;
+ allowance:=case tier when 'business' then 2000 when 'pro' then 500 else 3 end;
  available:=greatest(0,allowance-(case when tier='free' then u.free_used else u.paid_used end));
  if p_reserve then
-   if p_premium and tier='free' then status:='upgrade';
+   -- Under the existing per-day global lock. Never spend add-ons in
+   -- place of an unused daily allowance without the buyer's consent.
+   uses_free:=tier='free' and available>0;
+   if uses_free then
+     select calls into free_pool from gc_private.usage_day where day=today and actor='free:'||p_env;
+   end if;
+   if (p_premium or p_action='bundle') and tier='free' then status:='upgrade';
+   elsif p_action='translate' and tier='free' and u.translations>=1 then status:='translation_limit';
    elsif total>=100 then status:='global';
-   elsif available+extra=0 then status:=case when tier='free' then 'daily' else 'monthly' end;
+   elsif uses_free and coalesce(free_pool,0)>=40 then status:='global';
+   elsif available+extra<cost then status:=case when tier='free' then 'daily' else 'monthly' end;
    elsif u.recent>clock_timestamp()-interval '5 seconds' then status:='wait';
    else
-    if available=0 then extra:=extra-1;u.spent:=u.spent+1;
-    else
-      available:=available-1;
-      if tier='free' then u.free_used:=u.free_used+1;else u.paid_used:=u.paid_used+1;end if;
+    if uses_free then
+      insert into gc_private.usage_day as pool(day,actor,calls)
+      values(today,'free:'||p_env,1)
+      on conflict(day,actor) do update set calls=pool.calls+1;
     end if;
+    included:=least(cost,available);
+    available:=available-included;
+    extra:=extra-(cost-included);
+    u.spent:=u.spent+(cost-included);
+    if tier='free' then
+      u.free_used:=u.free_used+included;
+      if p_action='translate' then u.translations:=u.translations+1;end if;
+    else u.paid_used:=u.paid_used+included;end if;
     update gc_private.usage_day set calls=calls+1 where day=today and actor='global:'||p_env;
-    update gc_private.meters set day=today,month=m,free_used=u.free_used,paid_used=u.paid_used,spent=u.spent,recent=clock_timestamp()
+    update gc_private.meters set day=today,month=m,translations=u.translations,free_used=u.free_used,paid_used=u.paid_used,spent=u.spent,recent=clock_timestamp()
      where env=p_env and actor=p_actor;
     delete from gc_private.usage_day where day<today-7;
    end if;
  end if;
  return jsonb_build_object('plan',tier,'status',status,'remaining',available,'credits',extra,'subscription',subscription,'until',valid_until,'state',state);
 end $$;
-revoke all on function public.gc_event(jsonb),public.gc_membership(text,text,boolean,boolean) from public,anon,authenticated;
-grant execute on function public.gc_event(jsonb),public.gc_membership(text,text,boolean,boolean) to service_role;
+revoke all on function public.gc_event(jsonb),public.gc_membership_v2(text,text,boolean,boolean,text) from public,anon,authenticated;
+grant execute on function public.gc_event(jsonb),public.gc_membership_v2(text,text,boolean,boolean,text) to service_role;
 commit;
