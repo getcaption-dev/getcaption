@@ -24,6 +24,9 @@ test("recommendations follow local category and product name", () => {
 });
 test("scene payloads isolate local background mode", () => {
   assert.ok(validScene(photo));
+  assert.ok(validScene({ ...photo, scene: "violet" }));
+  assert.ok(!validScene({ scene: "violet" }));
+  assert.ok(!validScene({ ...photo, scene: "marble" }));
   assert.ok(validScene({ scene: "marble" }));
   for (const b of [
     null,
@@ -103,6 +106,11 @@ test("images enforce premium reserve, separate key, metadata-free reshoot and co
   const png = Buffer.from(await opt.body.get("image[]").arrayBuffer());
   assert.equal(png.readUInt32BE(16), 768);
   const bg = await run({ scene: "cafe" });
+  const violet = await run({ ...photo, scene: "violet" });
+  assert.ok(violet.calls[1].url.endsWith("/edits"));
+  assert.match(violet.calls[1].opt.body.get("prompt"), /matte violet/);
+  for (const job of [shot, violet])
+    assert.match(job.calls[1].opt.body.get("prompt"), /contact shadow/);
   assert.ok(bg.calls[1].url.endsWith("/generations"));
   assert.ok(!bg.calls[1].opt.body.includes("pixels"));
   const fail = await run(photo, { ok: false });

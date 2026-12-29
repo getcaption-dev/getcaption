@@ -222,6 +222,13 @@ test("scene preview keeps backdrops local and requires separate consent for each
   await expect(page.locator(".sceneBox fieldset")).toBeEnabled();
   await expect(preview).toBeVisible();
   expect(sent[1].pixels.length).toBe(768 * 768 * 4);
+  await page.getByLabel(/AI photography · Pro/).selectOption("violet");
+  await expect(generate).toBeDisabled();
+  await page.getByLabel(/I agree to this request/).check();
+  await generate.click();
+  await expect(page.locator(".sceneBox fieldset")).toBeEnabled();
+  expect(sent[2].scene).toBe("violet");
+  expect(sent[2].pixels.length).toBe(768 * 768 * 4);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
@@ -261,7 +268,18 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   const matte = page.waitForEvent("download");
   await click("Save scene JPG");
   await (await matte).saveAs("test-results/scene-matte.jpg");
+  await click("Violet matte · Free");
+  await expect(dial).toBeHidden();
+  const violet = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await violet).saveAs("test-results/scene-violet.jpg");
+  const direction = panel.getByLabel("Shadow direction");
+  await direction.selectOption("-1");
+  const reverse = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await reverse).saveAs("test-results/scene-reverse.jpg");
   await click("Try sunlit marble · Free");
+  await expect(direction).toHaveValue("1");
   await expect(dial).toHaveValue("43");
   await expect(panel.getByLabel("Scene preview")).toBeVisible();
   const sample = page.waitForEvent("download");

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { scenes } from "../lib/scenes.mjs";
+import { scenes, isReshoot } from "../lib/scenes.mjs";
 import { encode, saveFile } from "../lib/channel-art.mjs";
 import { orient, paper, renderSurface } from "../lib/surface.mjs";
 import { readPhotoFile } from "../lib/read-photo.mjs";
@@ -36,6 +36,7 @@ export default function SceneStudio({
   const [angle, setAngle] = useState(demoTilt ? -17 : 0),
     [gloss, setGloss] = useState(0);
   const [opened, setOpened] = useState(Boolean(photography?.landing));
+  const [side, setSide] = useState(1);
   const obj = useMemo(() => {
     if (!opened || !ready || !subject || result?.fixed) return null;
     try {
@@ -50,13 +51,21 @@ export default function SceneStudio({
   }, [opened, ready, result]);
   const out = useRef(null),
     lock = useRef(false);
-  const edit = scene === "studio";
+  const edit = isReshoot(scene);
   useEffect(() => {
     if (!result || !opened || !ready) return;
     if (result.fixed)
       out.current.getContext("2d").drawImage(result.image, 0, 0);
     else if (obj)
-      renderSurface(out.current, obj, result.image, settings, gloss);
+      renderSurface(
+        out.current,
+        obj,
+        result.image,
+        settings,
+        gloss,
+        result.violet,
+        side,
+      );
   }, [
     result,
     obj,
@@ -67,6 +76,7 @@ export default function SceneStudio({
     settings.light,
     settings.mode,
     gloss,
+    side,
   ]);
   useEffect(() => {
     confirm(false);
@@ -125,6 +135,7 @@ export default function SceneStudio({
         );
       if (!out.current) return;
       setGloss(file === "sample" || (!file && scene === "marble") ? 43 : 0);
+      setSide(1);
       setResult({
         image: snapshot,
         fixed: !file && edit,
@@ -165,6 +176,18 @@ export default function SceneStudio({
           }}
         >
           Matte paper · Free
+        </button>
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => {
+            setGloss(0);
+            setSide(1);
+            setResult({ violet: true, name: "Violet matte" });
+            warn("");
+          }}
+        >
+          Violet matte · Free
         </button>
         <button
           type="button"
@@ -275,6 +298,19 @@ export default function SceneStudio({
               />
             </label>
             {settings.mode !== "Original" && (
+              <label>
+                Shadow direction
+                <select
+                  aria-label="Shadow direction"
+                  value={side}
+                  onChange={(e) => setSide(Number(e.target.value))}
+                >
+                  <option value={1}>Right · light from left</option>
+                  <option value={-1}>Left · light from right</option>
+                </select>
+              </label>
+            )}
+            {settings.mode !== "Original" && !result?.violet && (
               <label className="shotRange">
                 Reflection <span>{gloss ? gloss + "%" : "Matte"}</span>
                 <input
@@ -288,8 +324,10 @@ export default function SceneStudio({
               </label>
             )}
             <small>
-              Adjustments affect this scene only. Set reflection to zero for a
-              matte surface. AI reshoots use the main studio preview.
+              {result?.violet
+                ? "The camera is tilted. Align the product base with the ledge. Reflections are off."
+                : "Align the base with the surface and point the shadow away from the light."}{" "}
+              AI reshoots use the main studio preview.
             </small>
           </>
         )}
