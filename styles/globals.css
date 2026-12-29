@@ -1041,6 +1041,51 @@ dialog::backdrop {
 .trial .dark {
   margin-top: 12px;
 }
+.catalogTools {
+  margin: 16px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.catalogTools summary { font-size: 17px; }
+.catalogTools .trial input[type=file] {
+  background: white;
+  border: 1px dashed #bfad98;
+  height: auto;
+  max-width: 100%;
+}
+.catalogTools input::file-selector-button {
+  border: 0;
+  border-radius: 7px;
+  background: #f5ede2;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 12px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+.catalogNav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.catalogNav span {
+  margin-right: auto;
+  font-weight: 700;
+  color: #99401b;
+}
+.catalogNav button {
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+  background: var(--bg);
+}
+.catalogNav button:disabled {opacity: .35;}
+.catalogNav + strong {font-size: 19px;}
+.clearCatalog {margin-right: 10px; text-decoration: underline;}
 .trial select {
   margin: 6px 0;
   width: 100%;

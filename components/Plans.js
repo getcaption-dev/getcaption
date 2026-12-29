@@ -7,7 +7,12 @@ import {
   languages,
 } from "../lib/plans.mjs";
 import { useState, useEffect } from "react";
-import { Download, FileSpreadsheet } from "lucide-react";
+import {
+  Download,
+  FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import {
   saveCsv as save,
   toCsv,
@@ -19,6 +24,7 @@ import { channels } from "../lib/markets.mjs";
 import { draft, examples } from "../lib/studio.mjs";
 import { categories, tones } from "../lib/options.mjs";
 export default function Plans({
+  catalogFirst,
   checkoutEnabled,
   store,
   session,
@@ -32,7 +38,8 @@ export default function Plans({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [upload, setUpload] = useState(null);
-  const [format, setFormat] = useState("");
+  const [format, setFormat] = useState(catalogFirst ? "Instagram" : "");
+  const [index, setIndex] = useState(0);
   const plan = account?.plan || "free",
     pro = plan !== "free";
   const available = checkoutAvailable(store, ai, checkoutEnabled);
@@ -42,8 +49,9 @@ export default function Plans({
   const needsChannel = rows.some(
     (row) => !["English", "한국어"].includes(row.language),
   );
+  const count = Math.min(rows.length, tier.rows);
   const preview =
-    channel && rows.length ? channelRow(rows[0], channel, plan) : null;
+    channel && count ? channelRow(rows[index], channel, plan) : null;
   const ask = (title) =>
     "mailto:getcaption.service@gmail.com?subject=" +
     encodeURIComponent("GetCaption inquiry — " + title) +
@@ -106,8 +114,11 @@ export default function Plans({
   async function importFile(e) {
     const file = e.target.files[0];
     e.target.value = "";
-    setUpload(null);
     if (!file) return;
+    setUpload(null);
+    setIndex(0);
+    setMessage("");
+    setBusy(true);
     try {
       if (file.size > 3000000) throw Error("Choose a file below 3 MB.");
       const values = parseCatalog(
@@ -129,11 +140,189 @@ export default function Plans({
       );
     } catch (e) {
       setMessage(e.message);
+    } finally {
+      setBusy(false);
     }
   }
 
+  const catalog = (
+    <>
+      <details open className="catalogTools">
+        <summary>Catalog tools · Channel exports</summary>
+        <p>
+          Write each row in its target language. Channel templates preserve your
+          product facts without translating them or using AI credits.
+        </p>
+        <div className="row actions">
+          <button
+            disabled={busy}
+            onClick={() => {
+              setUpload({ plan, rows: examples });
+              setIndex(0);
+              if (!channel) setFormat("Instagram");
+              setMessage("");
+            }}
+          >
+            <FileSpreadsheet /> Try sample products
+          </button>
+          <button onClick={() => save(toCsv(), "getcaption-sample.csv")}>
+            <Download />
+            Download CSV template
+          </button>
+          <button
+            onClick={() =>
+              save(
+                channel
+                  ? channelCsv(examples, channel, plan)
+                  : toCsv(examples, examples.map(draft)),
+                channel
+                  ? "getcaption-" + channel.toLowerCase() + "-sample.csv"
+                  : "getcaption-preview.csv",
+              )
+            }
+          >
+            <FileSpreadsheet />
+            See sample output
+          </button>
+        </div>
+        <div className="trial">
+          <label>
+            Export format
+            <select
+              value={channel}
+              disabled={busy}
+              onChange={(e) => {
+                setFormat(e.target.value);
+                setMessage("");
+              }}
+            >
+              <option value="" disabled={needsChannel}>
+                Basic copy kit · English & Korean
+              </option>
+              {channels.map((c) => (
+                <option
+                  key={c}
+                  value={c}
+                  disabled={!pro && !freeChannels.includes(c)}
+                >
+                  {c === "Listing" ? "Marketplace listing" : c}
+                  {!pro && !freeChannels.includes(c) ? " · Pro" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>
+            CSV language values · {languages.slice(0, pro ? 6 : 2).join(", ")}.{" "}
+            {channel === "Listing" &&
+              "English → Amazon US · 한국어 → Naver Smart Store" +
+                (pro
+                  ? " · 日本語 → Rakuten · European languages → local Amazon"
+                  : "")}
+          </small>
+          <label>
+            {pro
+              ? "Export up to " + tier.rows + " products"
+              : "Try your own CSV · 3 rows free"}
+            <input
+              type="file"
+              accept=".csv"
+              disabled={busy}
+              onChange={importFile}
+            />
+          </label>
+          <small>
+            {pro
+              ? "Rows go to the server for export only."
+              : "The preview stays on your device."}
+          </small>
+          {preview && (
+            <div className="channelPreview">
+              <section className="catalogNav">
+                <span>
+                  {preview[2][1]} · {preview[1][1]}
+                </span>
+                <button
+                  aria-label="Previous product"
+                  disabled={!index}
+                  onClick={() => setIndex(index - 1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <strong aria-live="polite">
+                  {index + 1} / {count}
+                </strong>
+                <button
+                  aria-label="Next product"
+                  disabled={index + 1 >= count}
+                  onClick={() => setIndex(index + 1)}
+                >
+                  <ChevronRight />
+                </button>
+              </section>
+              <strong>{rows[index].name}</strong>
+              <small>
+                {count} of {rows.length} products selected
+                {count < rows.length ? " · Upgrade to export more" : ""}
+              </small>
+              {preview.slice(3).map(([key, value]) => (
+                <div key={key}>
+                  <b>{key}</b>
+                  {value || "—"}
+                </div>
+              ))}
+            </div>
+          )}
+          {rows.length > 0 && (
+            <button
+              className="clearCatalog"
+              disabled={busy}
+              onClick={() => {
+                setUpload(null);
+                setIndex(0);
+                setMessage("");
+              }}
+            >
+              Clear catalog
+            </button>
+          )}
+          {!!rows.length &&
+            (pro ? (
+              <button
+                className="dark"
+                disabled={busy}
+                onClick={() => run("batch")}
+              >
+                Export catalog
+              </button>
+            ) : (
+              <button
+                className="dark"
+                onClick={() => {
+                  const sample = rows.slice(0, 3);
+                  save(
+                    channel
+                      ? channelCsv(sample, channel, plan)
+                      : toCsv(sample, sample.map(draft)),
+                    channel
+                      ? "getcaption-" + channel.toLowerCase() + "-trial.csv"
+                      : "getcaption-trial.csv",
+                  );
+                }}
+              >
+                Export first {Math.min(3, rows.length)} products
+              </button>
+            ))}
+        </div>
+        <small>
+          Categories — {categories.join(", ")}. Tones — {tones.join(", ")}.
+        </small>
+      </details>
+      <p role="status">{message}</p>
+    </>
+  );
   return (
     <>
+      {catalogFirst && catalog}
       <div className="priceTop">
         <div>
           <strong role="status">
@@ -324,129 +513,7 @@ export default function Plans({
         the first of each month on paid plans. Rewrites and provider failures
         count. Shared capacity limits apply.
       </p>
-      <details open>
-        <summary>Catalog tools · Channel exports</summary>
-        <p>
-          Write each row in its target language. Channel templates preserve your
-          product facts without translating them or using AI credits.
-        </p>
-        <div className="row actions">
-          <button onClick={() => save(toCsv(), "getcaption-sample.csv")}>
-            <Download />
-            Download CSV template
-          </button>
-          <button
-            onClick={() =>
-              save(
-                toCsv(examples, examples.map(draft)),
-                "getcaption-preview.csv",
-              )
-            }
-          >
-            <FileSpreadsheet />
-            See sample output
-          </button>
-        </div>
-        <div className="trial">
-          <label>
-            Export format
-            <select
-              value={channel}
-              disabled={busy}
-              onChange={(e) => {
-                setFormat(e.target.value);
-                setMessage("");
-              }}
-            >
-              <option value="" disabled={needsChannel}>
-                Basic copy kit · English & Korean
-              </option>
-              {channels.map((c) => (
-                <option
-                  key={c}
-                  value={c}
-                  disabled={!pro && !freeChannels.includes(c)}
-                >
-                  {c === "Listing" ? "Marketplace listing" : c}
-                  {!pro && !freeChannels.includes(c) ? " · Pro" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <small>
-            CSV language values · {languages.slice(0, pro ? 6 : 2).join(", ")}.{" "}
-            {channel === "Listing" &&
-              "English → Amazon US · 한국어 → Naver Smart Store" +
-                (pro
-                  ? " · 日本語 → Rakuten · European languages → local Amazon"
-                  : "")}
-          </small>
-          <label>
-            {pro
-              ? "Export up to " + tier.rows + " products"
-              : "Try your own CSV · 3 rows free"}
-            <input
-              type="file"
-              accept=".csv"
-              disabled={busy}
-              onChange={importFile}
-            />
-          </label>
-          <small>
-            {pro
-              ? "Rows go to the server for export only."
-              : "The preview stays on your device."}
-          </small>
-          {preview && (
-            <div className="channelPreview">
-              <strong>
-                {preview[2][1]} · {preview[1][1]} · {rows[0].name}
-              </strong>
-              <small>
-                First row preview · {Math.min(rows.length, tier.rows)} of{" "}
-                {rows.length} products selected
-              </small>
-              {preview.slice(3).map(([key, value]) => (
-                <div key={key}>
-                  <b>{key}</b>
-                  {value || "—"}
-                </div>
-              ))}
-            </div>
-          )}
-          {!!rows.length &&
-            (pro ? (
-              <button
-                className="dark"
-                disabled={busy}
-                onClick={() => run("batch")}
-              >
-                Export catalog
-              </button>
-            ) : (
-              <button
-                className="dark"
-                onClick={() => {
-                  const sample = rows.slice(0, 3);
-                  save(
-                    channel
-                      ? channelCsv(sample, channel, plan)
-                      : toCsv(sample, sample.map(draft)),
-                    channel
-                      ? "getcaption-" + channel.toLowerCase() + "-trial.csv"
-                      : "getcaption-trial.csv",
-                  );
-                }}
-              >
-                Export first {Math.min(3, rows.length)} products
-              </button>
-            ))}
-        </div>
-        <small>
-          Categories — {categories.join(", ")}. Tones — {tones.join(", ")}.
-        </small>
-      </details>
-      <p role="status">{message}</p>
+      {!catalogFirst && catalog}
       <a href="/terms">Terms & refunds</a> ·{" "}
       <a href="mailto:getcaption.service@gmail.com">Contact support</a>
     </>

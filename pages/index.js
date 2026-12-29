@@ -710,7 +710,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 <strong>More products to list?</strong>
                 <p>Test three products from your CSV for free.</p>
               </div>
-              <button className="dark" onClick={() => open("Plans")}>
+              <button className="dark" onClick={() => open("Catalog")}>
                 Try CSV export <ArrowRight />
               </button>
             </div>
@@ -751,8 +751,9 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               request={request}
               login={login}
             />
-          ) : panel === "Plans" ? (
+          ) : panel === "Plans" || panel === "Catalog" ? (
             <Plans
+              catalogFirst={panel === "Catalog"}
               ai={ai}
               account={account}
               refresh={refresh}

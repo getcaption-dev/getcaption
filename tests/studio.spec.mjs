@@ -295,6 +295,18 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
   await page.goto("/");
   await page.getByText("Cloud Tumbler", { exact: true }).click();
   await page.getByText("Try CSV export").click();
+  await expect(page.getByText("Try sample products")).toBeInViewport();
+  await page.getByText("Try sample products").click();
+  const next = page.getByRole("button", { name: "Next product" });
+  await next.click();
+  await expect(page.locator(".channelPreview")).toContainText("Cloud Tumbler");
+  await next.click();
+  await expect(next).toBeDisabled();
+  await page.getByText("Clear catalog").click();
+  await expect(page.locator(".channelPreview")).toHaveCount(0);
+  await page
+    .getByLabel("Export format")
+    .selectOption({ label: "Basic copy kit · English & Korean" });
   const data =
     "name,category,features,target,tone,language\n" +
     [1, 2, 3, 4]
