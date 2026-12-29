@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { prepareFonts } from "../lib/typefaces.mjs";
+import { recommend } from "../lib/scenes.mjs";
+import { categories } from "../lib/options.mjs";
 import { compose } from "../lib/channel-art.mjs";
 import { renderDetail } from "../lib/detail-page.mjs";
 
@@ -76,13 +78,41 @@ function Tile({ preset, current, apply, detail, subject, settings, id }) {
 }
 export default function Templates(props) {
   const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState("");
+  const suggestion =
+    presets.find(
+      (p) =>
+        p.name ===
+        (category
+          ? recommend(category)
+          : recommend(props.product?.category, props.product?.name)),
+    ) || presets[0];
   return (
     <div className="templates">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         Design templates <span aria-hidden="true">{open ? "−" : "+ 6"}</span>
       </button>
+      <button
+        className="pickDesign"
+        type="button"
+        onClick={() => props.apply(suggestion)}
+      >
+        Try recommended · {suggestion.name}
+      </button>
       {open && (
         <>
+          <label>
+            Recommend by category
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">Auto · product name and category</option>
+              {categories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
           <small>
             Changes fonts, colors and layout. Keeps your photo and copy.
           </small>

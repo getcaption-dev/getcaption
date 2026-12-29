@@ -9,7 +9,14 @@ import TypePicker from "./TypePicker";
 import Templates from "./Templates";
 import { prepareFonts } from "../lib/typefaces.mjs";
 
-export default function PageDesigner({ active, item, source, edit, busy }) {
+export default function PageDesigner({
+  active,
+  item,
+  source,
+  edit,
+  busy,
+  photography,
+}) {
   const [file, choose] = useState(source);
   const [channels, setChannels] = useState(false);
   const [started, setStarted] = useState(false);
@@ -165,6 +172,7 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
         <div hidden={!channels}>
           <PhotoStudio
             initialType={typeface}
+            photography={photography}
             source={origin}
             item={item}
             onApply={(shot) => {
@@ -268,6 +276,7 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
             </small>
             <Templates
               current={{ layout, palette, typeface }}
+              product={item.product}
               detail={{ fields: item.fields, brand, photo, fit }}
               apply={(p) => {
                 setLayout(p.layout);

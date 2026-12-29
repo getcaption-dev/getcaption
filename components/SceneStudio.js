@@ -1,0 +1,211 @@
+import { useState, useRef, useEffect } from "react";
+import { scenes } from "../lib/scenes.mjs";
+import { compose, encode, saveFile } from "../lib/channel-art.mjs";
+import { readPhotoFile } from "../lib/read-photo.mjs";
+
+function pixels(canvas) {
+  const el = document.createElement("canvas");
+  el.width = el.height = 768;
+  const c = el.getContext("2d");
+  c.drawImage(canvas, 0, 0, 768, 768);
+  const bytes = c.getImageData(0, 0, 768, 768).data;
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 4096) {
+    let s = "";
+    for (let j = i; j < i + 4096; j += 4)
+      s += String.fromCharCode(bytes[j], bytes[j + 1], bytes[j + 2]);
+    chunks.push(s);
+  }
+  return btoa(chunks.join(""));
+}
+export default function SceneStudio({
+  photography,
+  canvas,
+  subject,
+  settings,
+  onApply,
+  ready,
+}) {
+  const [scene, choose] = useState("marble"),
+    [consent, confirm] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, warn] = useState(""),
+    [result, setResult] = useState(false);
+  const out = useRef(null),
+    lock = useRef(false);
+  const edit = scene === "studio";
+  useEffect(() => {
+    confirm(false);
+  }, [
+    subject,
+    settings.light,
+    settings.scale,
+    settings.shadowLevel,
+    settings.backdrop,
+    ready,
+  ]);
+  async function render(file) {
+    if (
+      lock.current ||
+      !ready ||
+      !subject ||
+      (!file && (!photography?.run || !consent))
+    )
+      return;
+    lock.current = true;
+    setBusy(true);
+    warn("");
+    // Keep the last successful export if the next request fails.
+    confirm(false);
+    let image;
+    try {
+      const snapshot = document.createElement("canvas");
+      snapshot.width = snapshot.height = 1024;
+      if (file) image = (await readPhotoFile(file)).image;
+      else {
+        const jpeg = await photography.run(
+          "scene",
+          edit ? { scene, pixels: pixels(canvas.current) } : { scene },
+        );
+        image = new Image();
+        image.src = "data:image/jpeg;base64," + jpeg;
+        await image.decode();
+      }
+      if (!file && edit)
+        snapshot.getContext("2d").drawImage(image, 0, 0, 1024, 1024);
+      else
+        compose(
+          snapshot,
+          "studio",
+          subject,
+          { ...settings, background: image },
+          0.64,
+        );
+      if (!out.current) return;
+      out.current.getContext("2d").drawImage(snapshot, 0, 0);
+      setResult(true);
+    } catch (e) {
+      warn(
+        file
+          ? "Use a readable background photo up to 10 MB."
+          : e.message || "Check your balance before trying again.",
+      );
+    } finally {
+      image?.close?.();
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="sceneBox">
+      <summary>Scene studio · AI & local</summary>
+      <fieldset disabled={busy}>
+        <label>
+          Use your own background · Free
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={!ready}
+            onChange={(e) => {
+              const f = e.target.files[0];
+              e.target.value = "";
+              if (f) render(f);
+            }}
+          />
+        </label>
+        <small>
+          Local composite uses your current cutout and crops the background to a
+          square. Refine edges first.
+        </small>
+        <label>
+          AI photography · Pro & Business
+          <select
+            value={scene}
+            onChange={(e) => {
+              choose(e.target.value);
+              confirm(false);
+            }}
+          >
+            {Object.entries(scenes).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <small>
+          {edit
+            ? "Reshoot sends the visible studio preview (768 × 768) to OpenAI. Avoid faces and private information. AI can change labels, colors or shape."
+            : "Only the scene choice is sent. OpenAI creates an empty backdrop. Your product is added on this device."}
+        </small>
+        {photography?.run ? (
+          <>
+            <label className="sceneConsent">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => confirm(e.target.checked)}
+              />
+              I agree to this request and the 5-credit charge.
+            </label>
+            <button
+              type="button"
+              disabled={!ready || !consent}
+              onClick={() => render(null)}
+            >
+              Generate image · 5 credits
+            </button>
+          </>
+        ) : (
+          <small>
+            {photography?.enabled
+              ? "Sign in with Pro or Business to generate images."
+              : "AI photography is offline. Local backgrounds are available."}
+          </small>
+        )}
+      </fieldset>
+      {busy && (
+        <small role="status">Preparing image… Keep the studio open.</small>
+      )}
+      {error && <small role="alert">{error}</small>}
+      <div hidden={!result}>
+        <canvas
+          ref={out}
+          width="1024"
+          height="1024"
+          aria-label="Scene preview"
+        />
+        <small>
+          Review this snapshot against the original before publishing. Changes
+          above will not update it.
+        </small>
+        <div className="designLine">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                saveFile(await encode(out.current, "jpg"), "product-scene.jpg");
+              } catch {
+                warn("Could not save image.");
+              }
+            }}
+          >
+            Save scene JPG
+          </button>
+          {onApply && (
+            <button
+              type="button"
+              onClick={() => {
+                const copy = out.current.cloneNode();
+                copy.getContext("2d").drawImage(out.current, 0, 0);
+                onApply(copy);
+              }}
+            >
+              Use scene on detail page
+            </button>
+          )}
+        </div>
+      </div>
+    </details>
+  );
+}

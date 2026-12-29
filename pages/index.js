@@ -63,6 +63,7 @@ export async function getServerSideProps({ res, query }) {
   const { configured } = await import("../lib/commerce.mjs");
   const { authReady } = await import("../lib/auth");
   const { ready } = await import("../lib/gate.mjs");
+  const { imagesReady } = await import("../lib/image-service.mjs");
   return {
     props: {
       checkoutEnabled: process.env.CHECKOUT_ENABLED === "true",
@@ -70,6 +71,7 @@ export async function getServerSideProps({ res, query }) {
         authReady() && configured(process.env) ? process.env.STORE_MODE : null,
       auth: authReady(),
       ai: authReady() && ready(process.env),
+      images: authReady() && ready(process.env) && imagesReady(process.env),
     },
   };
 }
@@ -112,7 +114,7 @@ const focusSection = (ref) =>
       block: "start",
     }),
   );
-export default function Studio({ auth, ai, store, checkoutEnabled }) {
+export default function Studio({ auth, ai, store, checkoutEnabled, images }) {
   const { data: session } = useSession();
   const [product, setProduct] = useState(empty);
   const hasDetails = !!(
@@ -150,6 +152,10 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
   const [useAI, setAI] = useState(false);
   const [account, setAccount] = useState(null);
   const tier = tiers[account?.plan] || tiers.free;
+  const photography = {
+    enabled: images,
+    run: images && session && tier !== tiers.free ? request : null,
+  };
   const [voice, setVoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState(0);
@@ -560,7 +566,10 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 <X />
               </button>
             </div>
-            <PhotoStudio />
+            <PhotoStudio
+              photography={photography}
+              category={product.category}
+            />
           </section>
         )}
         <div className="workspace" ref={editor}>
@@ -809,6 +818,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               item={item}
               edit={setField}
               source={outputPhoto}
+              photography={photography}
               busy={busy}
             />
             <div hidden={design}>

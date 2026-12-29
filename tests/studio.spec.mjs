@@ -6,6 +6,80 @@ import Papa from "papaparse";
 import { channelCsv } from "../lib/csv.mjs";
 import { unzipSync } from "fflate";
 import { formats } from "../lib/product-shot.mjs";
+test("scene preview keeps backdrops local and requires separate consent for each AI request", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.route("**/api/auth/session", (r) =>
+    r.fulfill({
+      json: { user: { id: "test" }, expires: "2099-01-01T00:00:00Z" },
+    }),
+  );
+  await page.route("**/api/checkUsage", (r) =>
+    r.fulfill({ json: { plan: "pro", credits: 0, remaining: 450 } }),
+  );
+  await page.route("**/?scene-test", async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({
+      response: res,
+      body: (await res.text())
+        .replace('"ai":false', '"ai":true')
+        .replace('"auth":false', '"auth":true')
+        .replace('"images":false', '"images":true'),
+    });
+  });
+  const sent = [];
+  await page.goto("/?scene-test");
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Photo studio");
+  await page.locator(".sceneBox summary").click();
+  const preview = page.getByLabel("Scene preview");
+  const jpg = await page
+    .locator(".shotFrame canvas")
+    .evaluate((el) => el.toDataURL("image/jpeg").split(",")[1]);
+  await page.route("**/api/scene", (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ json: { captions: jpg } });
+  });
+  await page
+    .getByLabel(/Use your own background/)
+    .setInputFiles("public/products.webp");
+  await expect(preview).toBeVisible();
+  expect(sent).toHaveLength(0);
+  const generate = page.getByRole("button", {
+    name: "Generate image · 5 credits",
+  });
+  await expect(generate).toBeDisabled();
+  await page.getByLabel(/I agree to this request/).check();
+  await generate.click();
+  await expect(page.locator(".sceneBox fieldset")).toBeEnabled();
+  expect(sent).toEqual([{ scene: "marble" }]);
+  await page.getByLabel(/AI photography · Pro/).selectOption("studio");
+  await expect(generate).toBeDisabled();
+  await page.getByLabel(/I agree to this request/).check();
+  await generate.click();
+  await expect(page.locator(".sceneBox fieldset")).toBeEnabled();
+  await expect(preview).toBeVisible();
+  expect(sent[1].pixels.length).toBe(768 * 768 * 4);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  const download = page.waitForEvent("download");
+  await click("Save scene JPG");
+  expect((await download).suggestedFilename()).toBe("product-scene.jpg");
+  await click("Social");
+  await click("Try recommended · Studio");
+  await click("Try Dew Drop Serum");
+  await click("Try recommended · Atelier");
+  await expect(page.getByText(/Fonts · Cormorant Garamond/)).toBeVisible();
+  await click("Design templates");
+  await page.getByLabel("Recommend by category").selectOption("Tech");
+  await click("Try recommended · Pulse");
+  await expect(page.getByText(/Fonts · Anton/)).toBeVisible();
+});
 test("photo studio delivers ten local channel exports and supports tracing", async ({
   page,
 }) => {

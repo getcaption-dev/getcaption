@@ -16,17 +16,21 @@ export default function Privacy() {
       </p>
       <h3>Accounts & services</h3>
       <p>
-        Photos selected in Photo studio or Design page stay in this browser.
-        Downloads include the visible photo and copy. Saving to Library keeps
-        the text only, so download the design before leaving the page.
+        Standard editing in Photo studio and Design page stays in this browser.
+        AI backgrounds send only a scene choice to our server. OpenAI generates
+        an empty background and your browser adds your product. If you confirm
+        an AI studio reshoot, we send a 768 × 768 preview of the studio canvas
+        through our server to OpenAI for editing. Downloads include the visible
+        photo and copy. Saving to Library keeps the text only, so download the
+        design before leaving the page.
       </p>
       <p>
         When you select a product photo, your browser prepares a square preview.
-        Only Analyze photo sends the resized pixels through our server to
-        OpenAI. We do not save photos in our database or your Library. The
-        original file name and metadata stay on your device. Avoid photos with
-        faces or private details. Review suggested product details before saving
-        or publishing them.
+        Analyze photo sends the resized pixels through our server to OpenAI. We
+        do not save photos in our database or your Library. The original file
+        name and metadata stay on your device. Avoid photos with faces or
+        private details. Review suggested product details before saving or
+        publishing them.
       </p>
       <p>
         Google sign-in uses your profile, email and account identifier to create

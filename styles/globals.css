@@ -1423,3 +1423,12 @@ dialog[aria-label="Plans"],dialog[aria-label="Catalog"] {
 .templateGrid span {display:block;aspect-ratio:4/5;overflow:hidden;border-radius:7px;background:#f6f5f3}
 .templateGrid canvas {width:100%;height:100%;object-fit:contain}
 .designer[aria-label="Page designer"] .templateGrid canvas {object-fit:cover;object-position:top}
+.sceneBox{min-width:0;border:1px solid #d9d1ec;border-radius:14px;background:#faf8ff;padding:14px}
+.sceneBox summary{cursor:pointer;font:600 14px P,sans-serif}
+.sceneBox fieldset{min-width:0;display:grid;gap:10px;padding:12px 0 0;border:none}
+.sceneBox input[type=file]{max-width:100%;min-width:0;padding:8px;font-size:12px}
+.sceneBox .sceneConsent{display:flex;align-items:center;gap:8px}
+.sceneBox input[type=checkbox]{width:18px;margin:0}
+.sceneBox fieldset button,.templates>button.pickDesign {background:#ede6ff;color:#452282;padding:10px;border-radius:9px;font:600 13px P,sans-serif;margin-top:10px;justify-content:center}
+.sceneBox canvas{width:100%;display:block;border-radius:10px;margin:12px 0}
+.sceneBox small{display:block;line-height:1.5;margin:6px 0}

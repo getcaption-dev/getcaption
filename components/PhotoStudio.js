@@ -119,10 +119,19 @@ function Brush({ photo, mask, strokes, paint }) {
 import TypePicker from "./TypePicker";
 import Templates from "./Templates";
 import { prepareFonts } from "../lib/typefaces.mjs";
-export default function PhotoStudio({ source, item, onApply, initialType }) {
+import SceneStudio from "./SceneStudio";
+export default function PhotoStudio({
+  source,
+  item,
+  onApply,
+  initialType,
+  photography,
+  category,
+}) {
   const [typeface, setTypeface] = useState(
     initialType || { en: "montserrat", ko: "auto" },
   );
+  const [photoVersion, bump] = useState(0);
   const [strokes, paint] = useState([]);
   const [refine, setRefine] = useState(false);
   const [file, setFile] = useState(source ?? (item ? null : 1)),
@@ -173,6 +182,7 @@ export default function PhotoStudio({ source, item, onApply, initialType }) {
     setError("");
     setIssue("");
     if (next !== file) {
+      bump((v) => v + 1);
       setReady(false);
       setPhoto(null);
       setFile(next);
@@ -421,9 +431,21 @@ export default function PhotoStudio({ source, item, onApply, initialType }) {
             ))}
           </div>
           <small>
-            {demo ? "Demo photo · hand-traced outline. " : ""}Photos stay on
-            this device. JPG, PNG or WebP up to 10 MB.
+            {demo ? "Demo photo · hand-traced outline. " : ""}Local editing ·
+            JPG, PNG or WebP up to 10 MB. Only confirmed AI reshoots send photo
+            pixels.
           </small>
+          <div hidden={type !== "studio"}>
+            <SceneStudio
+              key={photoVersion}
+              photography={photography}
+              canvas={canvas}
+              settings={settings}
+              subject={subject.value}
+              ready={ready && type === "studio"}
+              onApply={onApply}
+            />
+          </div>
           {type !== "studio" && (
             <label>
               Image format
@@ -451,6 +473,7 @@ export default function PhotoStudio({ source, item, onApply, initialType }) {
             <>
               <Templates
                 current={settings}
+                product={item?.product || { category, name: tag }}
                 settings={settings}
                 subject={subject.value}
                 id={id}
