@@ -49,6 +49,32 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
         "검은고딕",
       );
       await click("Anton");
+      await click("Design templates");
+      for (const name of [
+        "Studio",
+        "Pulse",
+        "Matcha",
+        "Sorbet",
+        "Muse",
+        "Atelier",
+      ]) {
+        await click(name + " template");
+        await expect(
+          panel.getByRole("button", { name: name + " template" }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await expect(
+          panel.getByRole("button", { name: "All 5 · ZIP" }),
+        ).toBeEnabled();
+        await expect(panel.getByLabel("Social headline")).toHaveValue(
+          "Coffee 라벤더빛 커피 타임",
+        );
+      }
+      await expect(
+        panel.locator(".templateGrid canvas[width='216']"),
+      ).toHaveCount(6);
+      await panel
+        .locator(".templateGrid")
+        .screenshot({ path: "test-results/templates.png" });
     }
     await expect(preview).toHaveAttribute(
       "width",
@@ -139,6 +165,18 @@ test("design a photo page offline and download both formats", async ({
       expect(data.readUInt32BE(20)).toBeGreaterThan(1300);
     } else expect(data.readUInt16BE(0)).toBe(0xffd8);
   };
+  await download("PNG");
+  await click("Design templates");
+  await click("Matcha template");
+  await expect(
+    page.getByRole("button", { name: "Split", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".templateGrid canvas[width='216']")).toHaveCount(
+    6,
+  );
+  await page
+    .locator(".templateGrid")
+    .screenshot({ path: "test-results/page-templates.png" });
   await download("PNG");
   await click("Social & market images");
   await click("Mint backdrop");

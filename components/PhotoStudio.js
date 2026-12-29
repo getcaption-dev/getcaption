@@ -117,6 +117,7 @@ function Brush({ photo, mask, strokes, paint }) {
   );
 }
 import TypePicker from "./TypePicker";
+import Templates from "./Templates";
 import { prepareFonts } from "../lib/typefaces.mjs";
 export default function PhotoStudio({ source, item, onApply, initialType }) {
   const [typeface, setTypeface] = useState(
@@ -133,7 +134,9 @@ export default function PhotoStudio({ source, item, onApply, initialType }) {
     [scale, setScale] = useState(92);
   const [light, setLight] = useState(3),
     [shadowLevel, setShadow] = useState(65);
+  const [template, setTemplate] = useState("Studio");
   const [backdrop, setBackdrop] = useState(source === 0 ? "Peach" : "Lavender");
+  const [socialBackdrop, setSocialBackdrop] = useState(null);
   const [tag, setTag] = useState(item?.product.name ?? sampleNames[1]),
     [headline, setHeadline] = useState(
       item?.fields[3]?.slice(0, 80) ?? samples[1],
@@ -152,7 +155,8 @@ export default function PhotoStudio({ source, item, onApply, initialType }) {
     demo = typeof file === "number";
   const settings = {
     mode,
-    backdrop,
+    template,
+    backdrop: type === "social" ? (socialBackdrop ?? backdrop) : backdrop,
     light,
     shadowLevel,
     headline,
@@ -275,6 +279,8 @@ export default function PhotoStudio({ source, item, onApply, initialType }) {
     tag,
     scale,
     typeface,
+    template,
+    socialBackdrop,
     type,
   ]);
   async function exportImage(ext) {
@@ -443,6 +449,17 @@ export default function PhotoStudio({ source, item, onApply, initialType }) {
           )}
           {type === "social" && (
             <>
+              <Templates
+                current={settings}
+                settings={settings}
+                subject={subject.value}
+                id={id}
+                apply={(p) => {
+                  setTemplate(p.name);
+                  setSocialBackdrop(p.backdrop);
+                  setTypeface(p.typeface);
+                }}
+              />
               <label>
                 Social label
                 <input
@@ -561,14 +578,16 @@ export default function PhotoStudio({ source, item, onApply, initialType }) {
                     key={k}
                     aria-label={k + " backdrop"}
                     title={k}
-                    aria-pressed={backdrop === k}
-                    onClick={() => setBackdrop(k)}
+                    aria-pressed={settings.backdrop === k}
+                    onClick={() =>
+                      type === "social" ? setSocialBackdrop(k) : setBackdrop(k)
+                    }
                     style={{
                       background: "linear-gradient(140deg," + a + "," + b + ")",
                       color: ink,
                     }}
                   >
-                    {backdrop === k && <Check />}
+                    {settings.backdrop === k && <Check />}
                   </button>
                 ))}
               </div>

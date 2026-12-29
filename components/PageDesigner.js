@@ -6,6 +6,7 @@ import { labels, limits } from "../lib/options.mjs";
 import { readPhotoFile as read } from "../lib/read-photo.mjs";
 import PhotoStudio from "./PhotoStudio";
 import TypePicker from "./TypePicker";
+import Templates from "./Templates";
 import { prepareFonts } from "../lib/typefaces.mjs";
 
 export default function PageDesigner({ active, item, source, edit, busy }) {
@@ -265,9 +266,18 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
               Local editing · JPG, PNG or WebP up to 10 MB. Save keeps copy
               only. Download to keep the design.
             </small>
+            <Templates
+              current={{ layout, palette, typeface }}
+              detail={{ fields: item.fields, brand, photo, fit }}
+              apply={(p) => {
+                setLayout(p.layout);
+                setPalette(p.palette);
+                setTypeface(p.typeface);
+              }}
+            />
             <TypePicker value={typeface} onChange={setTypeface} />
             <div className="designLine">
-              {["Gallery", "Cover"].map((v) => (
+              {["Gallery", "Cover", "Split"].map((v) => (
                 <button
                   key={v}
                   aria-pressed={layout === v}
