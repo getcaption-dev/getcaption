@@ -18,8 +18,9 @@ const output = await build({
     resolveDir: process.cwd(),
     contents: `
     import {sandboxHook} from "./lib/sandbox-hook.mjs";
-    const url="https://xoxpunysrdcyjfzouukk.supabase.co";
-    if (Deno.env.get("SUPABASE_URL") !== url) throw Error("Wrong sandbox project");
+    import {createHash} from "node:crypto";
+    const url=Deno.env.get("SUPABASE_URL");
+    if (!url || createHash("sha256").update(url).digest("hex") !== "1c421dffae87f9b2c81557bf2a3cad91062f358ac93f0964b1dc2890279e2ef6") throw Error("Wrong sandbox project");
     Deno.serve(request=>sandboxHook(request,{
       ...${JSON.stringify(catalog)}, STORE_MODE:"test", SUPABASE_URL:url,
       SUPABASE_SECRET_KEY:Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),
