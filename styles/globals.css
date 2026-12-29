@@ -560,6 +560,37 @@ aside p {
   letter-spacing: -0.04em;
   font-size: 18px;
 }
+.actions .designToggle {padding:10px 13px;border-radius:10px;background:#ffebdf;color:#a03611}
+.actions .designToggle[aria-expanded=true] {background:var(--ink);color:white}
+.designer {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:30px;margin:24px 0 32px;align-items:start}
+.proof {position:sticky;top:12px;border:1px solid var(--line);border-radius:18px;background:#f7f6f3;overflow:hidden;min-width:0}
+.proofBar,.proofButtons,.designLine,.swatches {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.proofBar {justify-content:space-between;padding:16px 20px}
+.proofScroll {background:radial-gradient(#d2cdc4 .8px,transparent .9px) 0 0/13px 13px,#ebe9e5;max-height:calc(100dvh - 184px);min-height:160px;overflow:auto;padding:20px}
+.proofScroll canvas {width:100%;height:auto;box-shadow:0 6px 14px #30291f20;vertical-align:middle}
+.proofButtons {padding:14px}
+.proofButtons button,.designLine button {border-radius:10px;min-height:40px;padding:8px 11px;font-size:14px;gap:7px;background:white;border:1px solid #dedbd5}
+.proofButtons button {flex:1 1 auto;justify-content:center}
+.proofButtons button:first-child {background:#c53d0e;border-color:#c53d0e;color:white}
+.proof>small,.proof>p {display:block;margin:0 14px 14px}
+.designControls {display:grid;min-width:0;gap:15px}
+.designControls h3 {margin:0;font-size:21px}
+.designControls input[hidden] {display:none}
+.designControls small {line-height:1.5}
+.designLine .addAsset {flex:1;border-style:dashed;justify-content:center}
+.designLine select {width:auto;padding:8px;margin:0;min-height:40px}
+.designLine>button[aria-pressed=true] {background:var(--ink);color:white;border-color:var(--ink)}
+.swatches {margin-left:auto}
+.swatches button {border-radius:50%;width:29px;min-height:29px;padding:0;justify-content:center}
+.swatches button[aria-pressed=true] {outline:2px solid #282626;outline-offset:2px}
+@media(max-width:800px){
+  .designer {grid-template-columns:minmax(0,1fr);gap:20px}
+  .proof {position:static}
+  .proofScroll {max-height:52dvh;padding:12px}
+  .proofButtons {padding:9px}
+  .proofButtons button {font-size:13px;padding:7px 5px}
+  .swatches {margin:3px}
+}
 .output {
   margin-top: 24px;
   scroll-margin-top: 24px;

@@ -4,6 +4,73 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import Papa from "papaparse";
 import { channelCsv } from "../lib/csv.mjs";
+test("design a photo page offline and download both formats", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.context().setOffline(true);
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.getByText("Cloud Tumbler", { exact: true }).click();
+  await click("Design page");
+  const proof = page.locator(".proof canvas");
+  await expect(proof).toHaveAttribute("width", "1080");
+  await expect(proof).toBeVisible();
+  await page
+    .locator(".designer")
+    .screenshot({ path: "test-results/designer.png" });
+  const download = async (ext) => {
+    const pending = page.waitForEvent("download");
+    await click("Download " + ext);
+    const file = await pending;
+    const data = await readFile(await file.path());
+    expect(file.suggestedFilename()).toMatch(
+      new RegExp("-page[.]" + ext.toLowerCase() + "$"),
+    );
+    expect(data.length).toBeGreaterThan(16000);
+    if (ext === "PNG") {
+      expect(data.readUInt32BE(16)).toBe(1080);
+      expect(data.readUInt32BE(20)).toBe(
+        Number(await proof.getAttribute("height")),
+      );
+      expect(data.readUInt32BE(20)).toBeGreaterThan(1300);
+    } else expect(data.readUInt16BE(0)).toBe(0xffd8);
+  };
+  await download("PNG");
+  await click("Cover");
+  await click("Onyx palette");
+  await page.getByLabel("Photo framing").selectOption("Fill");
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page
+    .locator(".designer")
+    .getByLabel("Headline")
+    .fill("매일의 커피 한 잔");
+  await expect(proof).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await download("JPG");
+  await click("Remove design photo");
+  await page.getByLabel("Design photo").setInputFiles({
+    name: "bad.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("bad"),
+  });
+  await expect(page.getByText(/Choose a readable/)).toBeVisible();
+  await page.getByLabel("Design photo").setInputFiles("public/products.webp");
+  await expect(proof).toBeVisible();
+  await click("Back to copy");
+  await click("Product page");
+  await expect(page.locator("#out3")).toHaveValue("매일의 커피 한 잔");
+  await click("Design page");
+  await expect(proof).toBeVisible();
+  expect(errors).toEqual([]);
+});
 test("photo preview stays local until consent, review before applying", async ({
   page,
 }) => {

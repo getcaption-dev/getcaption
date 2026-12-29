@@ -52,7 +52,7 @@ export function PhotoDemo({ onApply, replace }) {
           className="photoAction"
           onClick={(e) => {
             e.currentTarget.closest("details").open = false;
-            onApply(current);
+            onApply(current, sample);
           }}
         >
           <Check />
@@ -92,7 +92,7 @@ async function prepare(file) {
     let binary = "";
     for (let i = 0; i < rgb.length; i += 8192)
       binary += String.fromCharCode(...rgb.subarray(i, i + 8192));
-    return { preview: canvas.toDataURL(), pixels: btoa(binary) };
+    return { preview: canvas.toDataURL(), pixels: btoa(binary), file };
   } finally {
     image.close();
   }
@@ -208,7 +208,7 @@ export default function PhotoBrief({
                 type="button"
                 className="photoAction"
                 onClick={() => {
-                  onApply(result);
+                  onApply(result, image.file);
                   reset();
                 }}
               >

@@ -16,6 +16,11 @@ export default function Privacy() {
       </p>
       <h3>Accounts & services</h3>
       <p>
+        Photos selected in Design page stay in this browser. Downloads include
+        the visible photo and copy. Saving to Library keeps the text only, so
+        download the design before leaving the page.
+      </p>
+      <p>
         When you select a product photo, your browser prepares a square preview.
         Only Analyze photo sends the resized pixels through our server to
         OpenAI. We do not save photos in our database or your Library. The

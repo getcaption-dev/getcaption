@@ -3,6 +3,7 @@ import Markets from "../components/Markets";
 import { tiers, languages } from "../lib/plans.mjs";
 import Voices from "../components/Voices";
 import PhotoBrief, { PhotoDemo } from "../components/PhotoBrief";
+import PageDesigner from "../components/PageDesigner";
 import Plans from "../components/Plans";
 import Head from "next/head";
 import { useState, useEffect, useRef } from "react";
@@ -118,7 +119,11 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     product.category ||
     product.target
   );
-  function applyPhoto(details) {
+  const [briefPhoto, setBriefPhoto] = useState(null);
+  const [outputPhoto, setOutputPhoto] = useState(null);
+  const [design, setDesign] = useState(false);
+  function applyPhoto(details, photo) {
+    setBriefPhoto(photo);
     setProduct({
       ...empty,
       language: product.language,
@@ -295,7 +300,9 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
       },
     };
   }
-  function show(next) {
+  function show(next, photo = null) {
+    setOutputPhoto(photo);
+    setDesign(false);
     setError("");
     setItem(next);
     setTab(0);
@@ -303,14 +310,19 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     focusSection(result);
   }
   function loadExample(p) {
+    const photo = examples.indexOf(p);
+    setBriefPhoto(photo);
     setProduct({ ...p });
     setAI(false);
-    show({
-      product: { ...p },
-      fields: draft(p),
-      id: Date.now(),
-      source: "Basic",
-    });
+    show(
+      {
+        product: { ...p },
+        fields: draft(p),
+        id: Date.now(),
+        source: "Basic",
+      },
+      photo,
+    );
   }
   async function request(path, body) {
     const response = await fetch("/api/" + path, {
@@ -342,12 +354,15 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     setError("");
     try {
       const fields = useAI ? await request("kit", p) : draft(p);
-      show({
-        product: p,
-        fields,
-        id: Date.now(),
-        source: useAI ? "AI" : "Basic",
-      });
+      show(
+        {
+          product: p,
+          fields,
+          id: Date.now(),
+          source: useAI ? "AI" : "Basic",
+        },
+        briefPhoto,
+      );
     } catch (e) {
       setError(e.message + " Switch to Basic to keep working.");
     } finally {
@@ -734,6 +749,14 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 <h2>{item.product.name}</h2>
               </div>
               <div className="row actions">
+                <button
+                  className="designToggle"
+                  aria-expanded={design}
+                  onClick={() => setDesign(!design)}
+                >
+                  <LayoutGrid />
+                  {design ? "Back to copy" : "Design page"}
+                </button>
                 <button onClick={() => localize(item.product)}>
                   <Globe2 /> Localize
                 </button>
@@ -751,69 +774,79 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 </button>
               </div>
             </div>
-            <div className="tabs">
-              {tabs.map((t, i) => (
-                <button
-                  key={t}
-                  aria-pressed={tab === i}
-                  onClick={() => setTab(i)}
-                >
-                  {t} <b>{groups[i].length}</b>
-                </button>
-              ))}
-            </div>
-            {groups[tab].map((i) => (
-              <article key={i}>
-                <div className="row between">
-                  <label htmlFor={"out" + i}>
-                    <PenLine />
-                    {labels[i]}
-                  </label>
-                  <div className="row actions">
-                    <small>
-                      {item.fields[i].length} / {limits[i]}
-                    </small>
-                    {previous?.[0] === i && (
-                      <button
-                        disabled={busy}
-                        onClick={() => {
-                          setField(...previous);
-                          setPrevious(null);
-                        }}
-                      >
-                        <Undo2 />
-                        Undo
+            <PageDesigner
+              key={item.id}
+              active={design}
+              item={item}
+              edit={setField}
+              source={outputPhoto}
+              busy={busy}
+            />
+            <div hidden={design}>
+              <div className="tabs">
+                {tabs.map((t, i) => (
+                  <button
+                    key={t}
+                    aria-pressed={tab === i}
+                    onClick={() => setTab(i)}
+                  >
+                    {t} <b>{groups[i].length}</b>
+                  </button>
+                ))}
+              </div>
+              {groups[tab].map((i) => (
+                <article key={i}>
+                  <div className="row between">
+                    <label htmlFor={"out" + i}>
+                      <PenLine />
+                      {labels[i]}
+                    </label>
+                    <div className="row actions">
+                      <small>
+                        {item.fields[i].length} / {limits[i]}
+                      </small>
+                      {previous?.[0] === i && (
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            setField(...previous);
+                            setPrevious(null);
+                          }}
+                        >
+                          <Undo2 />
+                          Undo
+                        </button>
+                      )}
+                      {ai && (
+                        <button
+                          disabled={busy || !item.fields[i].trim()}
+                          onClick={() => rewrite(i)}
+                        >
+                          <RefreshCw />
+                          Rewrite · 1 credit
+                        </button>
+                      )}
+                      <button onClick={() => copy(item.fields[i])}>
+                        <Copy />
+                        Copy
                       </button>
-                    )}
-                    {ai && (
-                      <button
-                        disabled={busy || !item.fields[i].trim()}
-                        onClick={() => rewrite(i)}
-                      >
-                        <RefreshCw />
-                        Rewrite · 1 credit
-                      </button>
-                    )}
-                    <button onClick={() => copy(item.fields[i])}>
-                      <Copy />
-                      Copy
-                    </button>
+                    </div>
                   </div>
-                </div>
-                <textarea
-                  id={"out" + i}
-                  rows={i < 3 ? 2 : i === 7 ? 7 : 4}
-                  maxLength={limits[i]}
-                  disabled={busy}
-                  value={item.fields[i]}
-                  onChange={(e) => setField(i, e.target.value)}
-                />
-              </article>
-            ))}
-            <small>
-              Edit any block. Check product claims before publishing and save
-              your changes to the library.
-            </small>
+                  <textarea
+                    id={"out" + i}
+                    rows={i < 3 ? 2 : i === 7 ? 7 : 4}
+                    maxLength={limits[i]}
+                    disabled={busy}
+                    value={item.fields[i]}
+                    onChange={(e) => setField(i, e.target.value)}
+                  />
+                </article>
+              ))}
+              <small>
+                Edit any block. Check product claims before publishing and save
+                your changes to the library.
+              </small>
+            </div>
             <div className="batch-promo">
               <div>
                 <strong>More products to list?</strong>
@@ -932,6 +965,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 close();
                 const { voice: savedVoice, ...input } = x.product;
                 setProduct(input);
+                setBriefPhoto(null);
                 setVoice(savedVoice || "");
                 setAI(ai && x.source === "AI");
                 show(x);
