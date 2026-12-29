@@ -45,6 +45,11 @@ import {
 } from "../lib/options.mjs";
 import { draft, examples, download, publishText } from "../lib/studio.mjs";
 
+const homeUrl = "https://www.getcaption.ai/";
+const searchTitle = "GetCaption – AI Product Descriptions, Ad Copy & Photos";
+const searchDescription =
+  "Turn a product photo or a few details into product descriptions, ads and social captions. Create studio-style images for Shopify, Etsy and Instagram.";
+
 export async function getServerSideProps({ res, query }) {
   res.setHeader("Cache-Control", "private,no-store");
   // A hosting redirect may forward the provider's query to the home page.
@@ -411,17 +416,31 @@ export default function Studio({ auth, ai, store, checkoutEnabled, images }) {
   return (
     <>
       <Head>
-        <meta property="og:title" content="GetCaption — Product Copy Studio" />
+        <title>{searchTitle}</title>
+        <meta name="description" content={searchDescription} />
+        <link rel="canonical" href={homeUrl} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="GetCaption" />
+        <meta property="og:url" content={homeUrl} />
+        <meta property="og:title" content={searchTitle} />
+        <meta property="og:description" content={searchDescription} />
         <meta
           property="og:image"
           content="https://www.getcaption.ai/mascot.webp"
         />
-        <title>GetCaption — Product Copy Studio for Online Stores</title>
-        <meta
-          name="description"
-          content="Write product descriptions, ads and social captions for your online store."
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "WebSite",
+              name: "GetCaption",
+              alternateName: "GetCaption.ai",
+              url: homeUrl,
+              description: searchDescription,
+            }),
+          }}
         />
-        <link rel="canonical" href="https://www.getcaption.ai/" />
       </Head>
       <header>
         <div className="top">
@@ -471,8 +490,8 @@ export default function Studio({ auth, ai, store, checkoutEnabled, images }) {
               <em>Nine drafts.</em>
             </h1>
             <p>
-              Turn your product details into ads, a product page, a social
-              caption and a search title. Edit every word.
+              Turn a product photo or a few details into product descriptions,
+              ads and social captions. Edit every word.
             </p>
             <div className="studioActions">
               <button

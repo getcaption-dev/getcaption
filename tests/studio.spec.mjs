@@ -6,6 +6,41 @@ import Papa from "papaparse";
 import { channelCsv } from "../lib/csv.mjs";
 import { unzipSync } from "fflate";
 import { formats } from "../lib/product-shot.mjs";
+test("search metadata and favicon are available without JavaScript", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL });
+  try {
+    await page.goto("/");
+    await expect(page).toHaveTitle(
+      "GetCaption – AI Product Descriptions, Ad Copy & Photos",
+    );
+    const meta = page.locator('meta[name="description"]');
+    await expect(meta).toHaveAttribute(
+      "content",
+      /Shopify, Etsy and Instagram/,
+    );
+    const data = JSON.parse(
+      await page.locator('script[type="application/ld+json"]').textContent(),
+    );
+    expect(data.name).toBe("GetCaption");
+    expect(data.url).toBe("https://www.getcaption.ai/");
+    expect(data.description).toBe(await meta.getAttribute("content"));
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      data.url,
+    );
+    const icon = await page.request.get(
+      await page.locator('link[rel="icon"]').getAttribute("href"),
+    );
+    expect(icon.headers()["content-type"]).toMatch(/image\/png/);
+    const png = await icon.body();
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([192, 192]);
+  } finally {
+    await page.close();
+  }
+});
 test("scene preview keeps backdrops local and requires separate consent for each AI request", async ({
   page,
 }) => {
