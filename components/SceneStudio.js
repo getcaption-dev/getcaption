@@ -1,3 +1,4 @@
+import { tumblerTilt } from "../lib/product-shot.mjs";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { scenes, isReshoot } from "../lib/scenes.mjs";
 import { encode, saveFile } from "../lib/channel-art.mjs";
@@ -34,7 +35,7 @@ export default function SceneStudio({
     [busy, setBusy] = useState(false),
     [error, warn] = useState(""),
     [result, setResult] = useState(null);
-  const [angle, setAngle] = useState(demoTilt ? -17 : 0),
+  const [angle, setAngle] = useState(demoTilt ? -tumblerTilt : 0),
     [gloss, setGloss] = useState(0);
   const [opened, setOpened] = useState(Boolean(photography?.landing));
   const [side, setSide] = useState(1);
@@ -380,6 +381,7 @@ export default function SceneStudio({
               <input
                 type="range"
                 aria-label="Scene angle"
+                step="0.1"
                 min="-35"
                 max="35"
                 value={angle}

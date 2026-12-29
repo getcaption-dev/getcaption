@@ -1,3 +1,43 @@
+import { build } from "esbuild";
+test("level tumbler foot stays symmetric with either light direction", async ({
+  page,
+}) => {
+  const bundle = await build({
+    stdin: {
+      contents: `
+import {cutout,tumblerTilt} from "./lib/product-shot.mjs";
+import {orient} from "./lib/surface.mjs";
+import {relitSubject} from "./lib/scene-light.mjs";
+window.measure=async src=>{
+const image=new Image();image.src=src;await image.decode();
+const product=orient(cutout({image,sx:480,sw:480,sh:480},1,"Auto",12,[]),-tumblerTilt);
+return [-1,1].map(side=>{
+const {image,sw:w,sh:h}=relitSubject(product,document.createElement("canvas"),side,65,100);
+const data=image.getContext("2d").getImageData(0,0,w,h).data;
+const floor=x=>{let y=h-1;while(y>=0&&data[4*(y*w+x)+3]<128)y--;return y};
+const center=(w-1)/2;
+let error=0;
+for(let x=Math.round(w*.13);x<center;x++){
+const a=floor(x),b=floor(w-1-x);
+if(Math.min(a,b)<h*.93)throw Error("Missing base");
+error=Math.max(error,Math.abs(a-b));
+}
+return error;
+});
+}`,
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    write: false,
+  });
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  const errors = await page.evaluate(
+    (src) => window.measure(src),
+    "data:image/webp;base64," +
+      (await readFile("public/products.webp")).toString("base64"),
+  );
+  for (const delta of errors) expect(delta).toBeLessThanOrEqual(2);
+});
 test("translated tools publish reciprocal links and update locally", async ({
   page,
 }) => {
@@ -387,7 +427,7 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   await expect(dial).toHaveValue("0");
   await expect.poll(floorPrint).not.toBe(polished);
   await panel.getByLabel("Scene angle").press("ArrowRight");
-  await expect(panel.getByLabel("Scene angle")).toHaveValue("-16");
+  await expect(panel.getByLabel("Scene angle")).toHaveValue("-15.5");
   await panel.locator(".sceneBox summary").click();
   for (const type of ["social", "market"]) {
     await click(type === "social" ? "Social" : "Marketplace");
