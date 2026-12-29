@@ -3,6 +3,46 @@ import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import Papa from "papaparse";
+test("checkout return waits for a delayed paid order without a second payment", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({
+      json: { user: { id: "fixture" }, expires: "2099-01-01T00:00:00Z" },
+    }),
+  );
+  let reads = 0;
+  await page.route("**/api/billing/access", (route) =>
+    route.fulfill({
+      json:
+        ++reads === 1
+          ? { plan: "free", remaining: 3, credits: 50 }
+          : { plan: "pro", remaining: 500, credits: 50, manage: true },
+    }),
+  );
+  await page.route("**/?checkout=return", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /"store":null/,
+      '"store":"test"',
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.addInitScript(() =>
+    sessionStorage.setItem("gc.pending", JSON.stringify({ plan: "pro" })),
+  );
+  await page.goto("/?checkout=return");
+  await expect(page.getByText("Checking your purchase…")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Buy 50 credits", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("500 included AI credits left · 50 extra credits"),
+  ).toBeVisible();
+  await expect(page.getByText("Pro plan", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  expect(reads).toBe(2);
+});
 test("market previews keep names, isolate translations and export only active channels", async ({
   page,
   request,

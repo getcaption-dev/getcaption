@@ -12,6 +12,7 @@ export default function Plans({
   ai,
   account,
   refresh,
+  checkingPurchase,
 }) {
   const [annual, setAnnual] = useState(false);
   const [message, setMessage] = useState("");
@@ -48,7 +49,17 @@ export default function Plans({
       if (action === "batch") {
         save(toCsv(rows, data.data), "getcaption-catalog.csv");
         setMessage(rows.length + " products exported.");
-      } else location.assign(data.url);
+      } else {
+        if (action === "checkout") {
+          try {
+            const expected = packs[sku]
+              ? { credits: account.credits + packs[sku].units }
+              : { plan: sku.split("_")[0] };
+            sessionStorage.setItem("gc.pending", JSON.stringify(expected));
+          } catch {}
+        }
+        location.assign(data.url);
+      }
     } catch {
       setMessage(
         "Could not complete this step. Please try again or contact support.",
@@ -81,7 +92,13 @@ export default function Plans({
     <>
       <div className="priceTop">
         <div>
-          <strong>{tier.name} plan</strong>
+          <strong role="status">
+            {checkingPurchase
+              ? "Checking your purchase…"
+              : session && store && !account
+                ? "Checking your plan…"
+                : tier.name + " plan"}
+          </strong>
           {account && (
             <p>
               {account.remaining} included AI credits left · {account.credits}{" "}
@@ -154,7 +171,9 @@ export default function Plans({
                     : "1 AI translation per day"}
                 </li>
               </ul>
-              {plan === id ? (
+              {plan === id &&
+              !checkingPurchase &&
+              !(session && store && !account) ? (
                 <span className="selectedPlan">Current plan</span>
               ) : !amount ? (
                 <small>Free for everyone</small>
@@ -163,7 +182,7 @@ export default function Plans({
               ) : available ? (
                 <button
                   className="dark"
-                  disabled={busy}
+                  disabled={busy || checkingPurchase || (!!session && !account)}
                   onClick={() => run("checkout", sku)}
                 >
                   {session ? "Choose " + t.name : "Sign in to choose"}
@@ -202,7 +221,7 @@ export default function Plans({
             {available ? (
               <button
                 className="dark"
-                disabled={busy}
+                disabled={busy || checkingPurchase || (!!session && !account)}
                 onClick={() => run("checkout", sku)}
               >
                 Buy {units} credits

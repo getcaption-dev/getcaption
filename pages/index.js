@@ -153,6 +153,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     }
     return () => clearTimeout(timer.current);
   }, []);
+  const [checkingPurchase, setCheckingPurchase] = useState(false);
   async function refresh(signal) {
     if (!session) return false;
     try {
@@ -162,7 +163,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
       if (!r.ok) throw Error();
       const data = await r.json();
       if (!signal?.aborted) setAccount(data);
-      return true;
+      return data;
     } catch {
       if (!signal?.aborted) setAccount(null);
       return false;
@@ -171,8 +172,51 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
   useEffect(() => {
     const ctrl = new AbortController();
     setAccount(null);
-    refresh(ctrl.signal);
-    return () => ctrl.abort();
+    const returning =
+      store &&
+      session &&
+      new URLSearchParams(location.search).get("checkout") === "return";
+    let expected, timerId;
+    if (returning) {
+      try {
+        expected = JSON.parse(sessionStorage.getItem("gc.pending"));
+      } catch {}
+    }
+    setCheckingPurchase(!!returning);
+    async function update(attempt) {
+      const result = await refresh(ctrl.signal);
+      if (!returning || ctrl.signal.aborted) return;
+      // Only the server grants access. Browser state just controls polling.
+      const arrived =
+        result &&
+        (expected?.plan
+          ? result.plan === expected.plan
+          : Number.isInteger(expected?.credits) &&
+            result.credits >= expected.credits);
+      if (!arrived && attempt < 6) {
+        timerId = setTimeout(
+          () => update(attempt + 1),
+          [1000, 2000, 3000, 4000, 5000, 7000][attempt],
+        );
+        return;
+      }
+      setCheckingPurchase(false);
+      if (!arrived)
+        notify(
+          "Check your balance before paying again. Use Refresh purchases if needed.",
+        );
+      const url = new URL(location.href);
+      url.searchParams.delete("checkout");
+      history.replaceState(history.state, "", url);
+      try {
+        sessionStorage.removeItem("gc.pending");
+      } catch {}
+    }
+    update(0);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timerId);
+    };
   }, [ai, session, store]);
   function login() {
     try {
@@ -712,6 +756,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               ai={ai}
               account={account}
               refresh={refresh}
+              checkingPurchase={checkingPurchase}
               store={store}
               checkoutEnabled={checkoutEnabled}
               session={session}
