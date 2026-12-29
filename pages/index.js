@@ -2,6 +2,7 @@ import Library from "../components/Library";
 import Markets from "../components/Markets";
 import { tiers, languages } from "../lib/plans.mjs";
 import Voices from "../components/Voices";
+import PhotoBrief, { PhotoDemo } from "../components/PhotoBrief";
 import Plans from "../components/Plans";
 import Head from "next/head";
 import { useState, useEffect, useRef } from "react";
@@ -111,6 +112,24 @@ const focusSection = (ref) =>
 export default function Studio({ auth, ai, store, checkoutEnabled }) {
   const { data: session } = useSession();
   const [product, setProduct] = useState(empty);
+  const hasDetails = !!(
+    product.name ||
+    product.features ||
+    product.category ||
+    product.target
+  );
+  function applyPhoto(details) {
+    setProduct({
+      ...empty,
+      language: product.language,
+      tone: product.tone,
+      ...details,
+    });
+    setError("");
+    setItem(null);
+    nameInput.current?.focus();
+    notify("Check the details, then generate copy.");
+  }
   const [teaser, setTeaser] = useState(0);
   const nameInput = useRef();
   const [item, setItem] = useState(null);
@@ -553,6 +572,24 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               </div>
             </div>
             <fieldset disabled={busy}>
+              {!ai && <PhotoDemo replace={hasDetails} onApply={applyPhoto} />}
+              {ai &&
+                (session ? (
+                  <PhotoBrief
+                    key={session.user.id + "-" + product.language}
+                    language={product.language}
+                    request={request}
+                    setBusy={setBusy}
+                    busy={busy}
+                    hasDetails={hasDetails}
+                    onApply={applyPhoto}
+                  />
+                ) : (
+                  <button type="button" className="photoPick" onClick={login}>
+                    <Sparkles />
+                    Sign in to start with a product photo
+                  </button>
+                ))}
               {useAI && !!tier.voices && session && (
                 <Voices
                   key={session.user.id}
@@ -634,7 +671,9 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                     <Sparkles />
                     {useAI && !session
                       ? "Sign in to generate"
-                      : "Generate copy"}
+                      : useAI
+                        ? "Generate copy · 1 credit"
+                        : "Generate copy"}
                     <ArrowRight />
                   </>
                 )}

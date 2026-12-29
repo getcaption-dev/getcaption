@@ -4,6 +4,76 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import Papa from "papaparse";
 import { channelCsv } from "../lib/csv.mjs";
+test("photo preview stays local until consent, review before applying", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.route("**/api/auth/session", (r) =>
+    r.fulfill({
+      json: { user: { id: "fixture" }, expires: "2099-01-01T00:00:00Z" },
+    }),
+  );
+  await page.route("**/api/checkUsage", (r) =>
+    r.fulfill({ json: { plan: "free", remaining: 2, credits: 0 } }),
+  );
+  await page.route("**/?photo-test", async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({
+      response: res,
+      body: (await res.text())
+        .replace('"ai":false', '"ai":true')
+        .replace('"auth":false', '"auth":true'),
+    });
+  });
+  let sent = [];
+  await page.route("**/api/photo", (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({
+      json: {
+        captions: {
+          name: "Purple tumbler",
+          category: "Home & living",
+          features: "Purple lid\nMatching straw",
+        },
+      },
+    });
+  });
+  await page.goto("/?photo-test");
+  const input = page.getByLabel("Product photo file");
+  await input.setInputFiles({
+    name: "invalid.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from("not a photo"),
+  });
+  await expect(page.getByText(/Choose a readable/)).toBeVisible();
+  await input.setInputFiles("public/products.webp");
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  await input.setInputFiles("public/products.webp");
+  const analyze = page.getByRole("button", { name: /Analyze photo/ });
+  await expect(analyze).toBeVisible();
+  expect(sent.length).toBe(0);
+  await analyze.click();
+  const use = page.getByRole("button", { name: "Use these details" });
+  await expect(use).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(Object.keys(sent[0]).sort()).toEqual(["language", "pixels"]);
+  expect(sent[0].pixels).toHaveLength(384 * 384 * 4);
+  const name = page.getByPlaceholder("e.g. Cloud Tumbler");
+  await expect(name).toHaveValue("");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await use.click();
+  await expect(name).toHaveValue("Purple tumbler");
+  await name.fill("Edited cup");
+  await page
+    .getByRole("button", { name: "Generate copy", exact: true })
+    .click();
+  await expect(page.locator("#out0")).toHaveValue(/Edited cup/);
+  expect(sent.length).toBe(1);
+});
 test("checkout return waits for a delayed paid order without a second payment", async ({
   page,
 }) => {
@@ -51,7 +121,7 @@ test("checkout return waits for a delayed paid order without a second payment", 
       body: channelCsv(rows, channel, "pro"),
     });
   });
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator('input[accept=".csv"]').setInputFiles({
     name: "shop.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
@@ -264,6 +334,7 @@ for (const width of [1440, 390, 768, 320]) {
     expect(errors).toEqual([]);
     for (const path of [
       "kit",
+      "photo",
       "billing/checkout",
       "billing/webhook",
       "rephrase",
@@ -280,6 +351,17 @@ test("offline preview and guide work without the network", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  await page.getByText(/Try a photo example/).click();
+  await page.getByRole("button", { name: "Use sample details" }).click();
+  await expect(page.getByPlaceholder("e.g. Cloud Tumbler")).toHaveValue(
+    /텀블러/,
+  );
+  await page
+    .getByRole("button", { name: "Generate copy", exact: true })
+    .click();
+  await expect(page.locator("#out0")).toHaveValue(/텀블러/);
+  await expect(page.locator(".area textarea")).not.toHaveValue(/600/);
+  await page.reload();
   await page.getByText("Translate for local markets").click();
   await expect(
     page.getByRole("dialog").getByLabel("Local features"),
@@ -340,7 +422,7 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
     [1, 2, 3, 4]
       .map((i) => "Item" + i + ",Beauty,Water based,,Warm,English")
       .join("\n");
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator('input[accept=".csv"]').setInputFiles({
     name: "local.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(data),

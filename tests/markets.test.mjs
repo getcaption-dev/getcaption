@@ -168,6 +168,13 @@ test("translation enforces plan, source, language, session and one reservation",
   assert.equal(full.status, 200);
   assert.equal(full.calls[0].p_action, "bundle");
   assert.equal(full.data.captions.copy.caption, "Caption");
+  assert.match(full.calls[1].messages[0].content, /Rakuten/);
+  for (const script of [" CAPTION ", "容量 800 ml", "600 kg", "５０% off"]) {
+    assert.equal(
+      (await run(input, "pro", "test", { ...extra, script }, "bundle")).status,
+      502,
+    );
+  }
   assert.equal((await run(input, "free", "test", extra, "bundle")).status, 403);
   assert.equal(
     (await run(input, "pro", "test", { ...extra, meta: "" }, "bundle")).status,

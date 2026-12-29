@@ -16,6 +16,14 @@ export default function Privacy() {
       </p>
       <h3>Accounts & services</h3>
       <p>
+        When you select a product photo, your browser prepares a square preview.
+        Only Analyze photo sends the resized pixels through our server to
+        OpenAI. We do not save photos in our database or your Library. The
+        original file name and metadata stay on your device. Avoid photos with
+        faces or private details. Review suggested product details before saving
+        or publishing them.
+      </p>
+      <p>
         Google sign-in uses your profile, email and account identifier to create
         a session. Session cookies keep you signed in. Netlify hosts the site
         and can process request metadata, including IP addresses. AI requests

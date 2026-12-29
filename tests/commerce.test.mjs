@@ -304,6 +304,8 @@ test("one atomic reservation for a full kit, reject foreign input and bad output
   }
   for (const patch of [
     { "Ad B": valid["Ad A"].toUpperCase() },
+    { "Ad A": "Water-based serum that absorbs cleanly." },
+    { "Ad B": "Try the 50 ml bottle." },
     { "Social caption": "No tag" },
     { Headline: " ".repeat(3) },
     { "Ad C": "X".repeat(121) },
