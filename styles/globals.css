@@ -65,7 +65,7 @@ a {
   padding: 0;
   cursor: pointer;
   font-weight: 600;
-  transition: 0.18s;
+  transition: color .18s, background-color .18s, border-color .18s, transform .18s;
 }
 button:hover,
 a:hover {
@@ -225,7 +225,28 @@ p {
 .storefront {padding: 48px 3% 42px;gap: 22px}
 .pitch {width: 48%}
 .pitch p {max-width: 430px;color:#57514c}
-.studioActions {display:flex;gap:12px;margin-top:22px}
+.studioActions {display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.studioPanel {margin:0 0 22px;scroll-margin-top:16px}
+.designMode,.shotTabs {margin-top:24px}
+.shotTabs {display:flex;gap:22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.shotTabs button {padding:12px 0;border-bottom:2px solid transparent}
+.shotTabs button[aria-pressed=true] {color:#bd380a;border-color:currentColor}
+.shot .designer {margin-bottom:0}
+.shot .designControls {margin:0;gap:14px}
+.shotFrame {min-height:200px;background:#ebe8e5;display:grid;place-items:center}
+.shotFrame canvas {max-height:55dvh;max-width:100%;object-fit:contain}
+.shotFrame p {padding:20px}
+.shot .proof>small {margin:10px 14px 0;line-height:1.4}
+.shot .designLine button.shotSample {width:40px;height:40px;background:url(/products.webp) no-repeat;background-size:300% 100%;border:0}
+.shot .shotSample[aria-pressed=true]{outline:2px solid #de4817;outline-offset:2px}
+.shot .designControls small {text-align:left}
+.shotRange {display:grid;grid-template-columns:1fr auto;gap:6px}
+.shotRange input {grid-column:1/-1;accent-color:#c53d0e;margin:0;padding:0;cursor:pointer}
+.shotRange span {font-variant-numeric:tabular-nums;color:#9c300a}
+.refineToggle {background:#fff0e4;color:#923212;border-radius:10px;padding:10px}
+.shotGuide {max-width:100%;max-height:55dvh;justify-self:center;cursor:crosshair;touch-action:none}
+.shotNote {padding:12px;background:#fff5e5;color:#774122;border-radius:12px;font-size:13px;line-height:1.45}
+@media(max-width:520px){.shotTabs{gap:12px;font-size:13px}.shot .designLine .addAsset{flex-basis:100%}.shot .proofButtons button{font-size:12px;gap:4px}.shot .proofButtons svg{width:14px}}
 .studioActions button {padding: 14px 20px;border-radius: 12px}
 .studioActions button + button {border:1px solid #ded8d0;background:#fff}
 .pitch .marketsLaunch {border:0;background:transparent;padding:5px 0;margin-top:12px}

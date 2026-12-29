@@ -27,7 +27,7 @@ const app=await build({
       let source=await readFile(args.path,'utf8')
       source=source.replace(/export async function getServerSideProps[\s\S]*?const empty/, 'const empty').replace(/href="\//g,'href="#')
       if(args.path.endsWith('guide.js'))source=source.replace(/export async function getServerSideProps[\s\S]*?export default function Guide/,'export default function Guide')
-      for(const path of ['mark.svg','mascot.webp','products.webp'])source=source.replaceAll('/'+path,await inline(path))
+      for(const path of ['mark.svg','mascot.webp'])source=source.replaceAll('/'+path,await inline(path))
       return {contents:source,loader:'jsx'}
    })
  }}]
@@ -35,6 +35,6 @@ const app=await build({
 let css=await readFile('styles/globals.css','utf8')
 for(const path of ['products.webp',...['ExtraBold','Bold','Regular','SemiBold'].map(x=>'fonts/pretendard/Pretendard-'+x+'.woff2')])css=css.replaceAll('/'+path,await inline(path))
 css+=app.outputFiles.find(f=>f.path.endsWith('.css'))?.text||''
-const js=app.outputFiles.find(f=>f.path.endsWith('.js')).text.replaceAll('</script','<\\/script')
+const js=app.outputFiles.find(f=>f.path.endsWith('.js')).text.replaceAll('/products.webp',await inline('products.webp')).replaceAll('</script','<\\/script')
 if(js.includes('OPENAI_API_KEY')||js.includes('POLAR_ACCESS_TOKEN'))throw Error('Server code in client preview')
 await writeFile('../GetCaption-V2-Preview.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GetCaption · Offline Studio</title><style>'+css+'</style><body><div id="app"></div><script>'+js+'</script></body></html>')

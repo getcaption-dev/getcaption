@@ -4,6 +4,81 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import Papa from "papaparse";
 import { channelCsv } from "../lib/csv.mjs";
+import { unzipSync } from "fflate";
+import { formats } from "../lib/product-shot.mjs";
+test("photo studio delivers ten local channel exports and supports tracing", async ({
+  page,
+}) => {
+  test.setTimeout(45000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.context().setOffline(true);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  await page.getByRole("button", { name: "Photo studio", exact: true }).click();
+  const panel = page.locator(".shot"),
+    preview = panel.locator(".shotFrame canvas");
+  const click = (name) =>
+    panel.getByRole("button", { name, exact: true }).click();
+  await expect(preview).toHaveAttribute("width", "1600");
+  for (const type of ["social", "market"]) {
+    await click(type === "social" ? "Social" : "Marketplace");
+    if (type === "social")
+      await panel.getByLabel("Social headline").fill("라벤더빛 커피 타임");
+    await expect(preview).toHaveAttribute(
+      "width",
+      type === "social" ? "1080" : "2000",
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+    if (type === "market")
+      expect(
+        await preview.evaluate((el) => [
+          ...el.getContext("2d").getImageData(1, 1, 1, 1).data,
+        ]),
+      ).toEqual([255, 255, 255, 255]);
+    const pending = page.waitForEvent("download");
+    await click("All 5 · ZIP");
+    const zip = unzipSync(await readFile(await (await pending).path()));
+    expect(Object.keys(zip)).toHaveLength(5);
+    for (const [id, [, w, h, group]] of Object.entries(formats))
+      if (group === type) {
+        const file = Buffer.from(zip[id + "-" + w + "x" + h + ".jpg"]);
+        const pos = file.indexOf(Buffer.from([255, 192]));
+        expect(pos).toBeGreaterThan(0);
+        expect(file.readUInt16BE(pos + 5)).toBe(h);
+        expect(file.readUInt16BE(pos + 7)).toBe(w);
+      }
+  }
+  await click("Refine edges");
+  const brush = panel.getByLabel("Refine product mask");
+  await brush.click({ position: { x: 120, y: 100 } });
+  await click("Restore");
+  await brush.click({ position: { x: 120, y: 100 } });
+  await click("Undo stroke");
+  await click("Outline");
+  const guide = panel.locator(".shotGuide");
+  for (const [x, y] of [
+    [100, 15],
+    [180, 60],
+    [120, 190],
+    [50, 150],
+  ])
+    await guide.click({ position: { x, y } });
+  await expect(preview).toBeVisible();
+  await click("Clear outline");
+  await expect(preview).toBeHidden();
+  await click("Original");
+  await expect(preview).toBeVisible();
+  await panel.getByLabel("Studio photo").setInputFiles("public/products.webp");
+  await expect(panel.getByLabel("Background sensitivity")).toBeVisible();
+  await click("Original");
+  await expect(preview).toBeVisible();
+  expect(errors).toEqual([]);
+});
 test("design a photo page offline and download both formats", async ({
   page,
 }) => {
@@ -16,7 +91,7 @@ test("design a photo page offline and download both formats", async ({
     page.getByRole("button", { name, exact: true }).click();
   await page.getByText("Cloud Tumbler", { exact: true }).click();
   await click("Design page");
-  const proof = page.locator(".proof canvas");
+  const proof = page.getByLabel("Product page preview");
   await expect(proof).toHaveAttribute("width", "1080");
   await expect(proof).toBeVisible();
   await page
@@ -40,12 +115,21 @@ test("design a photo page offline and download both formats", async ({
     } else expect(data.readUInt16BE(0)).toBe(0xffd8);
   };
   await download("PNG");
+  await click("Social & market images");
+  await click("Mint backdrop");
+  await click("Use studio shot on detail page");
+  await expect(proof).toBeVisible();
+  await click("Social & market images");
+  await expect(
+    page.getByRole("button", { name: "Mint backdrop" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await click("Detail page");
   await click("Cover");
   await click("Onyx palette");
   await page.getByLabel("Photo framing").selectOption("Fill");
   await page.setViewportSize({ width: 320, height: 820 });
   await page
-    .locator(".designer")
+    .getByRole("region", { name: "Page designer" })
     .getByLabel("Headline")
     .fill("매일의 커피 한 잔");
   await expect(proof).toBeVisible();

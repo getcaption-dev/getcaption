@@ -3,25 +3,14 @@ import { Download, ImagePlus, Check, X } from "lucide-react";
 import { palettes, renderDetail } from "../lib/detail-page.mjs";
 import { labels, limits } from "../lib/options.mjs";
 
-async function read(source) {
-  if (typeof source === "number") {
-    const image = new Image();
-    image.src = "/products.webp";
-    await image.decode();
-    const sw = image.naturalWidth / 3;
-    return { image, sw, sh: image.naturalHeight, sx: source * sw };
-  }
-  if (
-    source.size > 10485760 ||
-    !["image/png", "image/jpeg", "image/webp"].includes(source.type)
-  )
-    throw Error();
-  const image = await createImageBitmap(source);
-  return { image, sx: 0, sw: image.width, sh: image.height };
-}
+import { readPhotoFile as read } from "../lib/read-photo.mjs";
+import PhotoStudio from "./PhotoStudio";
 
 export default function PageDesigner({ active, item, source, edit, busy }) {
   const [file, choose] = useState(source);
+  const [channels, setChannels] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [origin, setOrigin] = useState(source);
   const [photo, setPhoto] = useState(null);
   const [layout, setLayout] = useState("Gallery");
   const [palette, setPalette] = useState(
@@ -40,7 +29,7 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
   useEffect(() => {
     setPhoto(null);
     setIssue("");
-    if (!active || file == null) return;
+    if (!active || channels || file == null) return;
     let stale = false,
       current;
     read(file)
@@ -59,10 +48,10 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
       stale = true;
       current?.image.close?.();
     };
-  }, [file, active]);
+  }, [file, active, channels]);
   useEffect(() => {
     setSize(0);
-    if (!active || !!photo !== (file != null)) return;
+    if (!active || channels || !!photo !== (file != null)) return;
     let stale = false;
     Promise.all([
       document.fonts.load("700 40px P"),
@@ -91,7 +80,7 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
     return () => {
       stale = true;
     };
-  }, [active, photo, file, item.fields, brand, layout, palette, fit]);
+  }, [active, channels, photo, file, item.fields, brand, layout, palette, fit]);
   if (!active) return null;
   const canExport =
     !!size &&
@@ -132,134 +121,184 @@ export default function PageDesigner({ active, item, source, edit, busy }) {
   }
   function pick(f) {
     if (!f) return;
+    setOrigin(f);
+    setStarted(false);
     setError("");
     setSize(0);
     choose(f);
   }
   return (
-    <section className="designer" aria-label="Page designer">
-      <div className="proof">
-        <div className="proofBar">
-          <strong>Live preview</strong>
-          <small>{size ? "1080 × " + size + " px" : "Preparing…"}</small>
-        </div>
-        <div
-          className="proofScroll"
-          tabIndex={0}
-          aria-label="Scroll through design"
-        >
-          <canvas
-            ref={canvas}
-            aria-label="Product page preview"
-            hidden={!size}
-          />
-          {issue && <p role="alert">{issue}</p>}
-        </div>
-        <div className="proofButtons">
-          {["png", "jpg"].map((ext) => (
-            <button key={ext} disabled={!canExport} onClick={() => save(ext)}>
-              <Download size={17} />
-              Download {ext.toUpperCase()}
-            </button>
-          ))}
-        </div>
-        {!item.fields[3].trim() && <small>Add a headline to download.</small>}
-        {error && <p role="alert">{error}</p>}
-      </div>
-      <div className="designControls">
-        <h3>Product page</h3>
-        <div
-          className="designLine"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            pick(e.dataTransfer.files[0]);
+    <>
+      <div className="designLine designMode">
+        <button aria-pressed={!channels} onClick={() => setChannels(false)}>
+          Detail page
+        </button>
+        <button
+          aria-pressed={channels}
+          onClick={() => {
+            setStarted(true);
+            setChannels(true);
           }}
         >
-          <input
-            ref={input}
-            type="file"
-            aria-label="Design photo"
-            hidden
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(e) => {
-              pick(e.target.files?.[0]);
-              e.target.value = "";
+          Social &amp; market images
+        </button>
+      </div>
+      {started && (
+        <div hidden={!channels}>
+          <PhotoStudio
+            source={origin}
+            item={item}
+            onApply={(shot) => {
+              choose(shot);
+              setFit("Fit");
+              setChannels(false);
             }}
           />
-          <button className="addAsset" onClick={() => input.current.click()}>
-            <ImagePlus size={17} />
-            {file != null ? "Replace photo" : "Add product photo"}
-          </button>
-          {file != null && (
-            <>
-              <button
-                aria-label="Remove design photo"
-                onClick={() => choose(null)}
-              >
-                <X size={17} />
-              </button>
-              <select
-                value={fit}
-                aria-label="Photo framing"
-                onChange={(e) => setFit(e.target.value)}
-              >
-                <option>Fit</option>
-                <option>Fill</option>
-              </select>
-            </>
-          )}
         </div>
-        <small>
-          Local editing · JPG, PNG or WebP up to 10 MB. Save keeps copy only.
-          Download to keep the design.
-        </small>
-        <div className="designLine">
-          {["Gallery", "Cover"].map((v) => (
-            <button
-              key={v}
-              aria-pressed={layout === v}
-              onClick={() => setLayout(v)}
+      )}
+      {!channels && (
+        <section className="designer" aria-label="Page designer">
+          <div className="proof">
+            <div className="proofBar">
+              <strong>Live preview</strong>
+              <small>{size ? "1080 × " + size + " px" : "Preparing…"}</small>
+            </div>
+            <div
+              className="proofScroll"
+              tabIndex={0}
+              aria-label="Scroll through design"
             >
-              {v}
-            </button>
-          ))}
-          <div className="swatches">
-            {Object.entries(palettes).map(([v, [bg, fg, color]]) => (
+              <canvas
+                ref={canvas}
+                aria-label="Product page preview"
+                hidden={!size}
+              />
+              {issue && <p role="alert">{issue}</p>}
+            </div>
+            <div className="proofButtons">
+              {["png", "jpg"].map((ext) => (
+                <button
+                  key={ext}
+                  disabled={!canExport}
+                  onClick={() => save(ext)}
+                >
+                  <Download size={17} />
+                  Download {ext.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            {!item.fields[3].trim() && (
+              <small>Add a headline to download.</small>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </div>
+          <div className="designControls">
+            <h3>Product page</h3>
+            <div
+              className="designLine"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                pick(e.dataTransfer.files[0]);
+              }}
+            >
+              <input
+                ref={input}
+                type="file"
+                aria-label="Design photo"
+                hidden
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => {
+                  pick(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
               <button
-                key={v}
-                title={v}
-                aria-label={v + " palette"}
-                aria-pressed={palette === v}
-                style={{ backgroundColor: bg, color: fg, borderColor: color }}
-                onClick={() => setPalette(v)}
+                className="addAsset"
+                onClick={() => input.current.click()}
               >
-                {v === palette && <Check size={15} />}
+                <ImagePlus size={17} />
+                {file != null ? "Replace photo" : "Add product photo"}
               </button>
+              {file != null && (
+                <>
+                  <button
+                    aria-label="Remove design photo"
+                    onClick={() => {
+                      choose(null);
+                      setOrigin(null);
+                      setStarted(false);
+                    }}
+                  >
+                    <X size={17} />
+                  </button>
+                  <select
+                    value={fit}
+                    aria-label="Photo framing"
+                    onChange={(e) => setFit(e.target.value)}
+                  >
+                    <option>Fit</option>
+                    <option>Fill</option>
+                  </select>
+                </>
+              )}
+            </div>
+            <small>
+              Local editing · JPG, PNG or WebP up to 10 MB. Save keeps copy
+              only. Download to keep the design.
+            </small>
+            <div className="designLine">
+              {["Gallery", "Cover"].map((v) => (
+                <button
+                  key={v}
+                  aria-pressed={layout === v}
+                  onClick={() => setLayout(v)}
+                >
+                  {v}
+                </button>
+              ))}
+              <div className="swatches">
+                {Object.entries(palettes).map(([v, [bg, fg, color]]) => (
+                  <button
+                    key={v}
+                    title={v}
+                    aria-label={v + " palette"}
+                    aria-pressed={palette === v}
+                    style={{
+                      backgroundColor: bg,
+                      color: fg,
+                      borderColor: color,
+                    }}
+                    onClick={() => setPalette(v)}
+                  >
+                    {v === palette && <Check size={15} />}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label>
+              Top label
+              <input
+                maxLength={60}
+                value={brand}
+                onChange={(e) => setBrand(e.target.value)}
+              />
+            </label>
+            {[3, 4, 5, 6].map((i) => (
+              <label key={i}>
+                {labels[i]}
+                <textarea
+                  disabled={busy}
+                  rows={i === 4 || i === 5 ? 4 : 2}
+                  maxLength={limits[i]}
+                  value={item.fields[i]}
+                  onChange={(e) => edit(i, e.target.value)}
+                />
+              </label>
             ))}
           </div>
-        </div>
-        <label>
-          Top label
-          <input
-            maxLength={60}
-            value={brand}
-            onChange={(e) => setBrand(e.target.value)}
-          />
-        </label>
-        {[3, 4, 5, 6].map((i) => (
-          <label key={i}>
-            {labels[i]}
-            <textarea
-              disabled={busy}
-              rows={i === 4 || i === 5 ? 4 : 2}
-              maxLength={limits[i]}
-              value={item.fields[i]}
-              onChange={(e) => edit(i, e.target.value)}
-            />
-          </label>
-        ))}
-      </div>
-    </section>
+        </section>
+      )}
+    </>
   );
 }

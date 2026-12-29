@@ -4,12 +4,14 @@ import { tiers, languages } from "../lib/plans.mjs";
 import Voices from "../components/Voices";
 import PhotoBrief, { PhotoDemo } from "../components/PhotoBrief";
 import PageDesigner from "../components/PageDesigner";
+import PhotoStudio from "../components/PhotoStudio";
 import Plans from "../components/Plans";
 import Head from "next/head";
 import { useState, useEffect, useRef } from "react";
 import { signIn, signOut, useSession } from "next-auth/react";
 import {
   ArrowUpRight,
+  Camera,
   ArrowRight,
   BookOpen,
   Box,
@@ -157,6 +159,8 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
   const timer = useRef();
   const result = useRef();
   const editor = useRef();
+  const photoPanel = useRef();
+  const [studioOpen, setStudioOpen] = useState(false);
   const dialog = useRef();
   function notify(text) {
     clearTimeout(timer.current);
@@ -479,6 +483,15 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 <FileSpreadsheet />
                 Import CSV
               </button>
+              <button
+                aria-expanded={studioOpen}
+                onClick={() => {
+                  setStudioOpen(true);
+                  focusSection(photoPanel);
+                }}
+              >
+                <Camera /> Photo studio
+              </button>
             </div>
             <button className="marketsLaunch" onClick={() => localize(product)}>
               <Globe2 /> Translate for local markets <ArrowRight />
@@ -534,6 +547,22 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
             </div>
           </div>
         </section>
+        {studioOpen && (
+          <section className="card studioPanel" ref={photoPanel}>
+            <div className="row between">
+              <h2>
+                <Camera /> Photo studio
+              </h2>
+              <button
+                aria-label="Close photo studio"
+                onClick={() => setStudioOpen(false)}
+              >
+                <X />
+              </button>
+            </div>
+            <PhotoStudio />
+          </section>
+        )}
         <div className="workspace" ref={editor}>
           <form className="card composer" onSubmit={generate}>
             <div className="row between">
