@@ -438,6 +438,7 @@ export default function PhotoStudio({
           <div hidden={type !== "studio"}>
             <SceneStudio
               key={photoVersion}
+              demoTilt={file === 1}
               photography={photography}
               canvas={canvas}
               settings={settings}

@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { scenes } from "../lib/scenes.mjs";
-import { compose, encode, saveFile } from "../lib/channel-art.mjs";
+import { encode, saveFile } from "../lib/channel-art.mjs";
+import { orient, paper, renderSurface } from "../lib/surface.mjs";
 import { readPhotoFile } from "../lib/read-photo.mjs";
 
 function pixels(canvas) {
@@ -25,15 +26,48 @@ export default function SceneStudio({
   settings,
   onApply,
   ready,
+  demoTilt,
 }) {
-  const [scene, choose] = useState("marble"),
+  const [scene, choose] = useState("cafe"),
     [consent, confirm] = useState(false),
     [busy, setBusy] = useState(false),
     [error, warn] = useState(""),
-    [result, setResult] = useState(false);
+    [result, setResult] = useState(null);
+  const [angle, setAngle] = useState(demoTilt ? -17 : 0),
+    [gloss, setGloss] = useState(0);
+  const [opened, setOpened] = useState(false);
+  const obj = useMemo(() => {
+    if (!opened || !ready || !subject || result?.fixed) return null;
+    try {
+      return orient(subject, angle);
+    } catch {
+      return null;
+    }
+  }, [subject, angle, opened, ready, result?.fixed]);
+  useEffect(() => {
+    if (opened && ready && !result)
+      setResult({ image: paper(), name: "Matte paper" });
+  }, [opened, ready, result]);
   const out = useRef(null),
     lock = useRef(false);
   const edit = scene === "studio";
+  useEffect(() => {
+    if (!result || !opened || !ready) return;
+    if (result.fixed)
+      out.current.getContext("2d").drawImage(result.image, 0, 0);
+    else if (obj)
+      renderSurface(out.current, obj, result.image, settings, gloss);
+  }, [
+    result,
+    obj,
+    opened,
+    ready,
+    settings.scale,
+    settings.shadowLevel,
+    settings.light,
+    settings.mode,
+    gloss,
+  ]);
   useEffect(() => {
     confirm(false);
   }, [
@@ -75,19 +109,32 @@ export default function SceneStudio({
         image.src = "data:image/jpeg;base64," + jpeg;
         await image.decode();
       }
-      if (!file && edit)
-        snapshot.getContext("2d").drawImage(image, 0, 0, 1024, 1024);
-      else
-        compose(
-          snapshot,
-          "studio",
-          subject,
-          { ...settings, background: image },
-          0.64,
+      const d = Math.min(image.width, image.height);
+      snapshot
+        .getContext("2d")
+        .drawImage(
+          image,
+          (image.width - d) / 2,
+          (image.height - d) / 2,
+          d,
+          d,
+          0,
+          0,
+          1024,
+          1024,
         );
       if (!out.current) return;
-      out.current.getContext("2d").drawImage(snapshot, 0, 0);
-      setResult(true);
+      setGloss(file === "sample" || (!file && scene === "marble") ? 43 : 0);
+      setResult({
+        image: snapshot,
+        fixed: !file && edit,
+        name:
+          file === "sample"
+            ? "Sunlit marble"
+            : file
+              ? "Custom background"
+              : scenes[scene],
+      });
     } catch (e) {
       warn(
         file
@@ -101,9 +148,23 @@ export default function SceneStudio({
     }
   }
   return (
-    <details className="sceneBox">
+    <details
+      className="sceneBox"
+      onToggle={(e) => setOpened(e.currentTarget.open)}
+    >
       <summary>Scene studio · AI & local</summary>
       <fieldset disabled={busy}>
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => {
+            setGloss(0);
+            setResult({ image: paper(), name: "Matte paper" });
+            warn("");
+          }}
+        >
+          Matte paper · Free
+        </button>
         <button
           type="button"
           disabled={!ready}
@@ -183,17 +244,50 @@ export default function SceneStudio({
         <small role="status">Preparing image… Keep the studio open.</small>
       )}
       {error && <small role="alert">{error}</small>}
-      <div hidden={!result}>
+      <div hidden={!result || !ready || (!obj && !result?.fixed)}>
+        <strong>{result?.name}</strong>
         <canvas
           ref={out}
           width="1024"
           height="1024"
           aria-label="Scene preview"
         />
-        <small>
-          Review this snapshot against the original before publishing. Changes
-          above will not update it.
-        </small>
+        {result?.fixed ? (
+          <small>
+            Review the AI reshoot against your original before publishing.
+          </small>
+        ) : (
+          <>
+            <label className="shotRange">
+              Angle <span>{angle}°</span>
+              <input
+                type="range"
+                aria-label="Scene angle"
+                min="-35"
+                max="35"
+                value={angle}
+                onChange={(e) => setAngle(Number(e.target.value))}
+              />
+            </label>
+            {settings.mode !== "Original" && (
+              <label className="shotRange">
+                Reflection <span>{gloss ? gloss + "%" : "Matte"}</span>
+                <input
+                  type="range"
+                  aria-label="Scene reflection"
+                  min="0"
+                  max="80"
+                  value={gloss}
+                  onChange={(e) => setGloss(Number(e.target.value))}
+                />
+              </label>
+            )}
+            <small>
+              Adjustments affect this scene only. Set reflection to zero for a
+              matte surface. AI reshoots use the main studio preview.
+            </small>
+          </>
+        )}
         <div className="designLine">
           <button
             type="button"

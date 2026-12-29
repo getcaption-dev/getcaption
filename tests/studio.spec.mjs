@@ -54,7 +54,7 @@ test("scene preview keeps backdrops local and requires separate consent for each
   await page.getByLabel(/I agree to this request/).check();
   await generate.click();
   await expect(page.locator(".sceneBox fieldset")).toBeEnabled();
-  expect(sent).toEqual([{ scene: "marble" }]);
+  expect(sent).toEqual([{ scene: "cafe" }]);
   await page.getByLabel(/AI photography · Pro/).selectOption("studio");
   await expect(generate).toBeDisabled();
   await page.getByLabel(/I agree to this request/).check();
@@ -96,11 +96,30 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
     panel.getByRole("button", { name, exact: true }).click();
   await expect(preview).toHaveAttribute("width", "1600");
   await panel.locator(".sceneBox summary").click();
+  const dial = panel.getByLabel("Scene reflection");
+  await expect(dial).toHaveValue("0");
+  const matte = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await matte).saveAs("test-results/scene-matte.jpg");
   await click("Try sunlit marble · Free");
+  await expect(dial).toHaveValue("43");
   await expect(panel.getByLabel("Scene preview")).toBeVisible();
   const sample = page.waitForEvent("download");
   await click("Save scene JPG");
   await (await sample).saveAs("test-results/scene-marble.jpg");
+  const floorPrint = () =>
+    panel.getByLabel("Scene preview").evaluate((el) =>
+      el
+        .getContext("2d")
+        .getImageData(330, 826, 364, 126)
+        .data.reduce((h, x) => Math.imul(h ^ x, 16777619), 1),
+    );
+  const polished = await floorPrint();
+  await dial.press("Home");
+  await expect(dial).toHaveValue("0");
+  await expect.poll(floorPrint).not.toBe(polished);
+  await panel.getByLabel("Scene angle").press("ArrowRight");
+  await expect(panel.getByLabel("Scene angle")).toHaveValue("-16");
   await panel.locator(".sceneBox summary").click();
   for (const type of ["social", "market"]) {
     await click(type === "social" ? "Social" : "Marketplace");
