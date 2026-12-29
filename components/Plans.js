@@ -6,7 +6,7 @@ import {
   freeChannels,
   languages,
 } from "../lib/plans.mjs";
-import { useState, useEffect } from "react";
+import { useState, useRef } from "react";
 import {
   Download,
   FileSpreadsheet,
@@ -35,6 +35,12 @@ export default function Plans({
   checkingPurchase,
 }) {
   const [annual, setAnnual] = useState(false);
+  const plans = useRef(null);
+  const importer = useRef(null);
+  const moveTo = (ref) => {
+    ref.current?.focus({ preventScroll: true });
+    ref.current?.scrollIntoView({ block: "start" });
+  };
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [upload, setUpload] = useState(null);
@@ -147,7 +153,7 @@ export default function Plans({
 
   const catalog = (
     <>
-      <details open className="catalogTools">
+      <details open className="catalogTools" ref={importer} tabIndex={-1}>
         <summary>Catalog tools · Channel exports</summary>
         <p>
           Write each row in its target language. Channel templates preserve your
@@ -262,7 +268,6 @@ export default function Plans({
               <strong>{rows[index].name}</strong>
               <small>
                 {count} of {rows.length} products selected
-                {count < rows.length ? " · Upgrade to export more" : ""}
               </small>
               {preview.slice(3).map(([key, value]) => (
                 <div key={key}>
@@ -313,6 +318,26 @@ export default function Plans({
               </button>
             ))}
         </div>
+        {!pro && (
+          <div className="catalogCompare">
+            <div>
+              <strong>
+                {rows.length > count
+                  ? "Need all " + rows.length + " products?"
+                  : "Selling on more channels?"}
+              </strong>
+              <p>
+                {rows.length > tiers.pro.rows
+                  ? "Business handles up to 1,000 products per file."
+                  : "Pro handles up to 200 products per file."}{" "}
+                Export for Shopify, Etsy, TikTok and search.
+              </p>
+            </div>
+            <button onClick={() => moveTo(plans)}>
+              Compare plans <ChevronRight />
+            </button>
+          </div>
+        )}
         <small>
           Categories — {categories.join(", ")}. Tones — {tones.join(", ")}.
         </small>
@@ -323,7 +348,7 @@ export default function Plans({
   return (
     <>
       {catalogFirst && catalog}
-      <div className="priceTop">
+      <div className="priceTop" ref={plans} tabIndex={-1}>
         <div>
           <strong role="status">
             {checkingPurchase
@@ -513,6 +538,18 @@ export default function Plans({
         the first of each month on paid plans. Rewrites and provider failures
         count. Shared capacity limits apply.
       </p>
+      {catalogFirst && (
+        <button
+          className="backCatalog"
+          onClick={() => {
+            importer.current.open = true;
+            moveTo(importer);
+          }}
+        >
+          <ChevronLeft />
+          Back to catalog
+        </button>
+      )}
       {!catalogFirst && catalog}
       <a href="/terms">Terms & refunds</a> ·{" "}
       <a href="mailto:getcaption.service@gmail.com">Contact support</a>

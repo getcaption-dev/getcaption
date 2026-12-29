@@ -189,6 +189,34 @@ test("strip forwarded OAuth parameters before rendering the studio", async ({
   await expect(page.getByRole("button", { name: "Library" })).toBeVisible();
   expect((await request.get("/?checkout=return")).status()).toBe(200);
 });
+test("studio samples open the chosen output and comparing plans keeps the catalog", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Start writing").click();
+  await expect(page.getByPlaceholder("e.g. Cloud Tumbler")).toBeFocused();
+  await button("Headline").click();
+  const title = await page.locator(".draftPrint blockquote").innerText();
+  await button("Explore all 9 drafts").click();
+  await expect(page.locator("#out3")).toHaveValue(title);
+  await page.locator("#out3").fill("Keep my edited headline");
+  await button("SEO").click();
+  await button("Explore all 9 drafts").click();
+  await expect(page.locator(".sampleReader section").first()).toContainText(
+    await page.locator(".draftPrint blockquote").innerText(),
+  );
+  await button("Back to my product").click();
+  await expect(page.locator("#out3")).toHaveValue("Keep my edited headline");
+  await button("Import CSV").click();
+  await button("Try sample products").click();
+  await button("Next product").click();
+  await button("Compare plans").click();
+  await expect(page.locator(".priceTop")).toBeInViewport();
+  await button("Back to catalog").click();
+  await expect(page.locator(".channelPreview")).toContainText("Cloud Tumbler");
+  await expect(page.locator(".catalogTools summary")).toBeInViewport();
+});
 for (const width of [1440, 390, 768, 320]) {
   test("studio " + width, async ({ page, request }) => {
     const errors = [];

@@ -222,33 +222,89 @@ p {
   font-size: 17px;
   letter-spacing: -0.02em;
 }
-.art {
-  width: 36%;
-  position: relative;
-  flex: none;
-  transform: rotate(-4deg);
+.storefront {padding: 48px 3% 42px;gap: 22px}
+.pitch {width: 48%}
+.pitch p {max-width: 430px;color:#57514c}
+.studioActions {display:flex;gap:12px;margin-top:22px}
+.studioActions button {padding: 14px 20px;border-radius: 12px}
+.studioActions button + button {border:1px solid #ded8d0;background:#fff}
+.pitch .marketsLaunch {border:0;background:transparent;padding:5px 0;margin-top:12px}
+.pitch .marketsLaunch:hover {color:#9a330e;text-decoration:underline}
+.showcase {width:48%;position:relative;aspect-ratio:1.45;isolation:isolate}
+.productPrint {
+  position:absolute;
+  width:65%;
+  aspect-ratio:1;
+  top:0;
+  right:1%;
+  transform:rotate(7deg);
+  background:#ffead0 url(/products.webp) left center/300% 100% no-repeat;
+  border-radius:9%;
+  box-shadow:0 15px 32px -16px #8a470c55,0 0 0 7px white;
 }
-.art:after {
-  content: "";
-  position: absolute;
-  width: 60%;
-  bottom: -3%;
-  left: 19%;
-  height: 7%;
-  background: #a64a1124;
-  filter: blur(9px);
-  border-radius: 50%;
+.draftPrint {
+  position:absolute;
+  bottom:1%;
+  left:0;
+  width: min(62%,302px);
+  padding:18px;
+  border:1px solid #eee4d7;
+  background:#fff;
+  border-radius:20px;
+  box-shadow:0 20px 35px -16px #72390742,0 3px 7px #6e451610;
 }
-.art img {
-  width: 100%;
-  height: auto;
-  display: block;
-  animation: float 6s ease-in-out infinite;
+.draftModes {display:flex;gap:3px;justify-content:space-between}
+.draftModes button {font-size:13px;border-radius:9px;gap:5px;padding:8px;color:#6a655f}
+.draftModes svg,.openDraft svg {width:15px;height:15px}
+.draftModes button[aria-pressed=true] {color:#a5320b;background:#ffede3}
+.draftModes button:hover {background:#f8f4ef}
+.draftPrint blockquote {
+  font-size:clamp(18px,1.55vw,22px);
+  letter-spacing:-.035em;
+  line-height:1.19;
+  font-weight:700;
+  margin:17px 0;
+  min-height:3.57em;
+  text-wrap:balance;
 }
-@keyframes float {
-  50% {
-    transform: translateY(-8px) rotate(3deg);
-  }
+.openDraft {font-size:14px;color:#b23509;gap:5px}
+.sampleReader section {border-top:1px solid var(--line);margin:16px 0}
+.sampleReader h3 {margin:16px 0}
+.sampleReader small {color:#ac380e;font-weight:700}
+.sampleReader section p {white-space:pre-line;color:var(--ink);margin:5px 0 14px}
+.catalogCompare {
+  display:flex;gap:12px;align-items:center;justify-content:space-between;
+  padding:16px;border-radius:14px;background:#f1f0ff;margin:16px 0;
+}
+.modal .catalogCompare p {font-size:14px;margin:5px 0 0;color:#514c64}
+.catalogCompare button,.backCatalog {flex:none;color:#49388a;font-size:14px;gap:3px}
+.backCatalog {margin:0 0 16px}
+.priceTop,.catalogTools {scroll-margin-top:24px}
+@media(max-width:1000px){
+  .draftPrint {width:68%;padding:14px}
+  .draftModes button {font-size:12px;padding:6px}
+  .pitch .studioActions button {font-size:14px;padding:12px}
+}
+@media(max-width:850px){
+  .storefront .showcase {aspect-ratio:1.15}
+  .storefront .productPrint {width:63%}
+  .draftPrint {width:65%;bottom:0}
+  .draftModes svg {display:none}
+  .draftPrint blockquote {margin:12px 0;font-size:16px}
+}
+@media(max-width:650px){
+  .storefront .pitch {width:100%}
+  .pitch h1 {font-size:clamp(40px,11.5vw,56px);margin:10px 0 12px}
+  .pitch .studioActions {margin-top:15px;gap:8px}
+  .pitch .studioActions button {padding:12px 14px;gap:5px}
+  .pitch .marketsLaunch {margin-top:9px}
+  .storefront .showcase {width:min(100%,420px);aspect-ratio:1.85;margin:17px auto 6px}
+  .storefront .productPrint {width:50%;right:3%;box-shadow:0 12px 22px -12px #8a470c55,0 0 0 4px white}
+  .draftPrint {width:64%;padding:12px;border-radius:15px}
+  .draftModes button {padding:5px;font-size:11px}
+  .draftPrint blockquote {font-size:16px;min-height:3.57em;margin:11px 0}
+  .openDraft {font-size:12px}
+  .catalogCompare {align-items:flex-start;flex-direction:column}
 }
 .workspace {
   display: grid;
@@ -778,12 +834,6 @@ dialog::backdrop {
     font-size: clamp(30px, 7.7vw, 46px);
     margin: 13px 0;
   }
-  .art {
-    position: absolute;
-    right: -1%;
-    width: 34%;
-    top: 22%;
-  }
   .hero p {
     font-size: 14px;
     max-width: 98%;
@@ -918,10 +968,6 @@ dialog::backdrop {
   .brand {
     font-size: 19px;
   }
-  .hero .art {
-    width: 31%;
-    top: 19%;
-  }
   .top {
     gap: 8px;
   }
@@ -937,12 +983,6 @@ dialog::backdrop {
   }
 }
 @media (max-width: 390px) {
-  .hero h1 {
-    font-size: 7.9vw;
-  }
-  .hero .art {
-    top: 19%;
-  }
   .top {
     gap: 6px;
   }
@@ -1140,7 +1180,7 @@ dialog::backdrop {
   font-size: 18px;
 }
 
-dialog[aria-label="Plans"] {
+dialog[aria-label="Plans"],dialog[aria-label="Catalog"] {
   width: min(930px, 95vw);
 }
 .prices {

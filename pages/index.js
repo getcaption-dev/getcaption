@@ -26,6 +26,10 @@ import {
   LoaderCircle,
   PenLine,
   Globe2,
+  FileSpreadsheet,
+  Megaphone,
+  ShoppingBag,
+  Search,
 } from "lucide-react";
 import {
   categories,
@@ -80,6 +84,12 @@ const groups = [
   [7, 8],
 ];
 const tabs = ["Ads", "Product page", "Social & SEO"];
+const samples = draft(examples[0]);
+const previews = [
+  ["Ad", Megaphone, 1],
+  ["Headline", ShoppingBag, 3],
+  ["SEO", Search, 8],
+];
 const storage = "getcaption.shop.v1";
 const validItem = (x) =>
   x &&
@@ -101,6 +111,8 @@ const focusSection = (ref) =>
 export default function Studio({ auth, ai, store, checkoutEnabled }) {
   const { data: session } = useSession();
   const [product, setProduct] = useState(empty);
+  const [teaser, setTeaser] = useState(0);
+  const nameInput = useRef();
   const [item, setItem] = useState(null);
   const [saved, setSaved] = useState([]);
   const [panel, setPanel] = useState("");
@@ -403,8 +415,8 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
         </div>
       </header>
       <main>
-        <section className="hero">
-          <div>
+        <section className="hero storefront">
+          <div className="pitch">
             <div className="eyebrow">
               <span />
               ECOMMERCE COPY STUDIO
@@ -412,23 +424,80 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
             <h1>
               One product.
               <br />
-              <em>Copy that sells.</em>
+              <em>Nine drafts.</em>
             </h1>
             <p>
-              Turn one product brief into ads, product pages and social posts.
+              Turn your product details into ads, a product page, a social
+              caption and a search title. Edit every word.
             </p>
+            <div className="studioActions">
+              <button
+                className="dark"
+                disabled={busy}
+                onClick={() => {
+                  nameInput.current?.focus({ preventScroll: true });
+                  focusSection(editor);
+                }}
+              >
+                Start writing <ArrowRight />
+              </button>
+              <button onClick={() => open("Catalog")}>
+                <FileSpreadsheet />
+                Import CSV
+              </button>
+            </div>
             <button className="marketsLaunch" onClick={() => localize(product)}>
               <Globe2 /> Translate for local markets <ArrowRight />
             </button>
           </div>
-          <div className="art">
-            <img
-              src="/mascot.webp"
-              alt=""
-              fetchPriority="high"
-              width="960"
-              height="640"
+          <div className="showcase">
+            <div
+              className="productPrint"
+              role="img"
+              aria-label="Amber dropper bottle of Dew Drop Serum"
             />
+            <div className="draftPrint">
+              <div
+                className="draftModes"
+                role="group"
+                aria-label="Sample copy format"
+              >
+                {previews.map(([label, Icon], i) => (
+                  <button
+                    key={label}
+                    aria-pressed={teaser === i}
+                    onClick={() => setTeaser(i)}
+                  >
+                    <Icon />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <blockquote aria-live="polite">
+                {samples[previews[teaser][2]]}
+              </blockquote>
+              <button
+                className="openDraft"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    item ||
+                    product.name ||
+                    product.features ||
+                    product.target ||
+                    product.category ||
+                    voice
+                  ) {
+                    open("Sample drafts");
+                    return;
+                  }
+                  loadExample(examples[0]);
+                  setTab(teaser);
+                }}
+              >
+                Explore all 9 drafts <ArrowUpRight />
+              </button>
+            </div>
           </div>
         </section>
         <div className="workspace" ref={editor}>
@@ -499,6 +568,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                   Product name <i>*</i>
                   <input
                     {...field("name")}
+                    ref={nameInput}
                     required
                     maxLength="60"
                     placeholder="e.g. Cloud Tumbler"
@@ -708,10 +778,16 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
             <div className="batch-promo">
               <div>
                 <strong>More products to list?</strong>
-                <p>Test three products from your CSV for free.</p>
+                <p>
+                  {tier.multi
+                    ? "Export up to " +
+                      tier.rows +
+                      " products in a channel format."
+                    : "Test three products from your CSV for free."}
+                </p>
               </div>
               <button className="dark" onClick={() => open("Catalog")}>
-                Try CSV export <ArrowRight />
+                {tier.multi ? "Open catalog" : "Try CSV export"} <ArrowRight />
               </button>
             </div>
           </section>
@@ -741,7 +817,28 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               <X />
             </button>
           </div>
-          {panel === "Localize copy" ? (
+          {panel === "Sample drafts" ? (
+            <div className="sampleReader">
+              <p>Preview only · Your product and edits are unchanged.</p>
+              {[
+                teaser,
+                ...groups.map((_, i) => i).filter((i) => i !== teaser),
+              ].map((group) => (
+                <section key={group}>
+                  <h3>{tabs[group]}</h3>
+                  {groups[group].map((i) => (
+                    <div key={i}>
+                      <small>{labels[i]}</small>
+                      <p>{samples[i]}</p>
+                    </div>
+                  ))}
+                </section>
+              ))}
+              <button className="dark" onClick={close}>
+                Back to my product
+              </button>
+            </div>
+          ) : panel === "Localize copy" ? (
             <Markets
               onPlans={() => open("Plans")}
               product={brief}
