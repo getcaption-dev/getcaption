@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import Papa from "papaparse";
+import { channelCsv } from "../lib/csv.mjs";
 test("checkout return waits for a delayed paid order without a second payment", async ({
   page,
 }) => {
@@ -42,6 +43,32 @@ test("checkout return waits for a delayed paid order without a second payment", 
   await expect(page.getByText("Pro plan", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   expect(reads).toBe(2);
+  // The new plan should unlock channel exports without reloading the page.
+  await page.route("**/api/billing/batch", async (route) => {
+    const { rows, channel } = route.request().postDataJSON();
+    await route.fulfill({
+      contentType: "text/csv; charset=utf-8",
+      body: channelCsv(rows, channel, "pro"),
+    });
+  });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "shop.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "name,category,features,target,tone,language\nカップ,Other,白い磁器,,Warm,日本語",
+    ),
+  });
+  await expect(page.locator(".channelPreview")).toContainText("Rakuten");
+  await page.getByLabel("Export format").selectOption("Shopify");
+  const downloaded = page.waitForEvent("download");
+  await page.getByText("Export catalog", { exact: true }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe("getcaption-shopify.csv");
+  const item = Papa.parse(await readFile(await file.path(), "utf8"), {
+    header: true,
+  }).data[0];
+  expect(item.Market).toBe("JP");
+  expect(item["Product description"]).toContain("白い磁器");
 });
 test("market previews keep names, isolate translations and export only active channels", async ({
   page,
@@ -285,6 +312,18 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
   ).readFile(await (await file).path(), "utf8");
   expect(csv).toContain("Item3");
   expect(csv).not.toContain("Item4");
+  const format = page.getByLabel("Export format");
+  await expect(format.locator('option[value="Shopify"]')).toBeDisabled();
+  await format.selectOption("Instagram");
+  await expect(page.locator(".channelPreview")).toContainText("#Item1");
+  const social = page.waitForEvent("download");
+  await page.getByText("Export first 3 products").click();
+  const posts = Papa.parse(
+    await readFile(await (await social).path(), "utf8"),
+    { header: true },
+  ).data;
+  expect(posts).toHaveLength(3);
+  expect(posts[2].Hashtags).toContain("#Item3");
   await expect(
     page.getByRole("link", { name: /Ask about Pro/ }),
   ).toHaveAttribute("href", /^mailto:getcaption\.service@gmail.com/);

@@ -1,7 +1,21 @@
-import { tiers, money, packs, checkoutAvailable } from "../lib/plans.mjs";
+import {
+  tiers,
+  money,
+  packs,
+  checkoutAvailable,
+  freeChannels,
+  languages,
+} from "../lib/plans.mjs";
 import { useState, useEffect } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
-import { saveCsv as save, toCsv, parseCatalog } from "../lib/csv.mjs";
+import {
+  saveCsv as save,
+  toCsv,
+  parseCatalog,
+  channelRow,
+  channelCsv,
+} from "../lib/csv.mjs";
+import { channels } from "../lib/markets.mjs";
 import { draft, examples } from "../lib/studio.mjs";
 import { categories, tones } from "../lib/options.mjs";
 export default function Plans({
@@ -17,11 +31,19 @@ export default function Plans({
   const [annual, setAnnual] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [rows, setRows] = useState([]);
+  const [upload, setUpload] = useState(null);
+  const [format, setFormat] = useState("");
   const plan = account?.plan || "free",
     pro = plan !== "free";
   const available = checkoutAvailable(store, ai, checkoutEnabled);
   const tier = tiers[plan];
+  const rows = upload?.plan === plan ? upload.rows : [];
+  const channel = pro || freeChannels.includes(format) ? format : "";
+  const needsChannel = rows.some(
+    (row) => !["English", "한국어"].includes(row.language),
+  );
+  const preview =
+    channel && rows.length ? channelRow(rows[0], channel, plan) : null;
   const ask = (title) =>
     "mailto:getcaption.service@gmail.com?subject=" +
     encodeURIComponent("GetCaption inquiry — " + title) +
@@ -36,7 +58,9 @@ export default function Plans({
       const r = await fetch("/api/billing/" + action, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(action === "batch" ? rows : { sku }),
+        body: JSON.stringify(
+          action === "batch" ? (channel ? { rows, channel } : rows) : { sku },
+        ),
       });
       if (r.status === 409) {
         await refresh();
@@ -45,6 +69,17 @@ export default function Plans({
         );
       }
       if (!r.ok) throw Error();
+      if (action === "batch" && channel) {
+        if (!r.headers.get("content-type")?.startsWith("text/csv"))
+          throw Error();
+        save(
+          "\ufeff" + (await r.text()),
+          "getcaption-" + channel.toLowerCase() + ".csv",
+        );
+        return setMessage(
+          rows.length + " products exported for " + channel + ".",
+        );
+      }
       const data = await r.json();
       if (action === "batch") {
         save(toCsv(rows, data.data), "getcaption-catalog.csv");
@@ -71,12 +106,21 @@ export default function Plans({
   async function importFile(e) {
     const file = e.target.files[0];
     e.target.value = "";
-    setRows([]);
+    setUpload(null);
     if (!file) return;
     try {
       if (file.size > 3000000) throw Error("Choose a file below 3 MB.");
-      const values = parseCatalog(await file.text(), pro ? tier.rows : 1000);
-      setRows(values);
+      const values = parseCatalog(
+        await file.text(),
+        pro ? tier.rows : 1000,
+        pro,
+      );
+      if (
+        !channel &&
+        values.some((row) => !["English", "한국어"].includes(row.language))
+      )
+        setFormat("Listing");
+      setUpload({ plan, rows: values });
       setMessage(
         values.length +
           " products ready, starting with " +
@@ -156,7 +200,9 @@ export default function Plans({
                   {t.limit.toLocaleString("en-US")} AI credits /{" "}
                   {amount ? "month" : "day"}
                 </li>
-                <li>{t.rows} products per CSV</li>
+                <li>
+                  {t.rows} products per CSV · {amount ? 6 : 2} channel formats
+                </li>
                 <li>
                   {amount ? t.voices + " brand voices" : "Basic templates"}
                 </li>
@@ -279,10 +325,10 @@ export default function Plans({
         count. Shared capacity limits apply.
       </p>
       <details open>
-        <summary>Catalog tools · Basic templates</summary>
+        <summary>Catalog tools · Channel exports</summary>
         <p>
-          Use the CSV template with English or Korean product facts. CSV exports
-          use templates and cost no AI credits.
+          Write each row in its target language. Channel templates preserve your
+          product facts without translating them or using AI credits.
         </p>
         <div className="row actions">
           <button onClick={() => save(toCsv(), "getcaption-sample.csv")}>
@@ -303,16 +349,71 @@ export default function Plans({
         </div>
         <div className="trial">
           <label>
+            Export format
+            <select
+              value={channel}
+              disabled={busy}
+              onChange={(e) => {
+                setFormat(e.target.value);
+                setMessage("");
+              }}
+            >
+              <option value="" disabled={needsChannel}>
+                Basic copy kit · English & Korean
+              </option>
+              {channels.map((c) => (
+                <option
+                  key={c}
+                  value={c}
+                  disabled={!pro && !freeChannels.includes(c)}
+                >
+                  {c === "Listing" ? "Marketplace listing" : c}
+                  {!pro && !freeChannels.includes(c) ? " · Pro" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>
+            CSV language values · {languages.slice(0, pro ? 6 : 2).join(", ")}.{" "}
+            {channel === "Listing" &&
+              "English → Amazon US · 한국어 → Naver Smart Store" +
+                (pro
+                  ? " · 日本語 → Rakuten · European languages → local Amazon"
+                  : "")}
+          </small>
+          <label>
             {pro
               ? "Export up to " + tier.rows + " products"
               : "Try your own CSV · 3 rows free"}
-            <input type="file" accept=".csv" onChange={importFile} />
+            <input
+              type="file"
+              accept=".csv"
+              disabled={busy}
+              onChange={importFile}
+            />
           </label>
           <small>
             {pro
               ? "Rows go to the server for export only."
               : "The preview stays on your device."}
           </small>
+          {preview && (
+            <div className="channelPreview">
+              <strong>
+                {preview[2][1]} · {preview[1][1]} · {rows[0].name}
+              </strong>
+              <small>
+                First row preview · {Math.min(rows.length, tier.rows)} of{" "}
+                {rows.length} products selected
+              </small>
+              {preview.slice(3).map(([key, value]) => (
+                <div key={key}>
+                  <b>{key}</b>
+                  {value || "—"}
+                </div>
+              ))}
+            </div>
+          )}
           {!!rows.length &&
             (pro ? (
               <button
@@ -328,8 +429,12 @@ export default function Plans({
                 onClick={() => {
                   const sample = rows.slice(0, 3);
                   save(
-                    toCsv(sample, sample.map(draft)),
-                    "getcaption-trial.csv",
+                    channel
+                      ? channelCsv(sample, channel, plan)
+                      : toCsv(sample, sample.map(draft)),
+                    channel
+                      ? "getcaption-" + channel.toLowerCase() + "-trial.csv"
+                      : "getcaption-trial.csv",
                   );
                 }}
               >

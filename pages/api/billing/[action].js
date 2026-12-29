@@ -16,6 +16,7 @@ import {
 } from "../../../lib/plans.mjs";
 import { ready } from "../../../lib/gate.mjs";
 import { draft } from "../../../lib/studio.mjs";
+import { channelCsv } from "../../../lib/csv.mjs";
 import { validProduct } from "../../../lib/options.mjs";
 export const config = { api: { bodyParser: { sizeLimit: "3mb" } } };
 export default async function handler(req, res) {
@@ -61,6 +62,20 @@ export default async function handler(req, res) {
       return res.json({ url: await checkout(actor, e, sku) });
     }
     if (account.plan === "free") return res.status(403).end();
+    if (req.body?.channel !== undefined) {
+      let csv;
+      try {
+        csv = channelCsv(req.body.rows, req.body.channel, account.plan);
+      } catch {
+        return res.status(400).end();
+      }
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        'attachment; filename="catalog.csv"',
+      );
+      return res.status(200).send(csv);
+    }
     const rows = req.body;
     if (
       !Array.isArray(rows) ||

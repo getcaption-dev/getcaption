@@ -1041,6 +1041,33 @@ dialog::backdrop {
 .trial .dark {
   margin-top: 12px;
 }
+.trial select {
+  margin: 6px 0;
+  width: 100%;
+}
+.trial small + label {
+  display: block;
+  margin-top: 16px;
+}
+.channelPreview {
+  margin: 16px 0 4px;
+  border-radius: 12px;
+  background: white;
+  border: 1px solid #eadfcd;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.channelPreview div {
+  white-space: pre-line;
+  margin-top: 12px;
+}
+.channelPreview b {
+  display: block;
+  font-size: 12px;
+  color: #795334;
+}
 .interest small,
 .trial small {
   display: block;

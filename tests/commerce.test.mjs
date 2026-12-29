@@ -10,7 +10,10 @@ import {
   checkout,
   actorFor,
 } from "../lib/commerce.mjs";
-import { parseCatalog, toCsv } from "../lib/csv.mjs";
+import { parseCatalog, toCsv, channelCsv } from "../lib/csv.mjs";
+import Papa from "papaparse";
+import { channels } from "../lib/markets.mjs";
+import { languages } from "../lib/plans.mjs";
 import { draft, examples } from "../lib/studio.mjs";
 import { limits, labels } from "../lib/options.mjs";
 import { handle } from "../lib/gate.mjs";
@@ -169,6 +172,36 @@ test("seven distinct checkout products bind the signed-in customer", () => {
   }
   assert.throws(() => checkoutPayload(actor, e, "other"));
 });
+test("channel exports preserve local facts, protect cells and enforce plan limits", () => {
+  const rows = languages.map((language) => ({
+    ...examples[1],
+    language,
+    name: "=1+2",
+  }));
+  assert.throws(() => parseCatalog(toCsv(rows)));
+  assert.equal(parseCatalog(toCsv(rows), 200, true).length, 6);
+  for (const channel of channels) {
+    const file = Papa.parse(channelCsv(rows, channel, "pro"), { header: true });
+    assert.deepEqual(file.errors, []);
+    assert.deepEqual(
+      file.data.map((p) => p.Market),
+      ["US", "KR", "ES", "FR", "DE", "JP"],
+    );
+    assert.ok(file.data.every((p) => p.Product === "'=1+2"));
+    if (channel === "Listing") assert.equal(file.data[5].Channel, "Rakuten");
+  }
+  assert.throws(() => channelCsv(rows.slice(5), "Listing", "free"));
+  assert.throws(() => channelCsv(examples, "Shopify", "free"));
+  assert.throws(() => channelCsv(examples, "constructor", "business"));
+  const catalog = Array(1000).fill(examples[0]);
+  assert.throws(() => channelCsv(catalog, "SEO", "pro"));
+  assert.equal(
+    Papa.parse(channelCsv(catalog, "SEO", "business"), { header: true }).data
+      .length,
+    1000,
+  );
+});
+
 test("CSV templates round trip, reject over 1000 products and escape formulas", () => {
   const rows = parseCatalog(toCsv());
   assert.deepEqual(rows, examples);
