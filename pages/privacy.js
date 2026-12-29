@@ -19,7 +19,7 @@ export default function Privacy() {
         Standard editing in Photo studio and Design page stays in this browser.
         AI backgrounds send only a scene choice to our server. OpenAI generates
         an empty background and your browser adds your product. If you confirm
-        an AI studio reshoot, we send a 768 × 768 preview of the studio canvas
+        an AI studio reshoot, we send the 768 × 768 reshoot reference shown
         through our server to OpenAI for editing. Downloads include the visible
         photo and copy. Saving to Library keeps the text only, so download the
         design before leaving the page.

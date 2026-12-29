@@ -109,8 +109,13 @@ test("images enforce premium reserve, separate key, metadata-free reshoot and co
   const violet = await run({ ...photo, scene: "violet" });
   assert.ok(violet.calls[1].url.endsWith("/edits"));
   assert.match(violet.calls[1].opt.body.get("prompt"), /matte violet/);
-  for (const job of [shot, violet])
+  for (const job of [shot, violet]) {
+    assert.match(
+      job.calls[1].opt.body.get("prompt"),
+      /neutralize the original lighting.*Then relight/,
+    );
     assert.match(job.calls[1].opt.body.get("prompt"), /contact shadow/);
+  }
   assert.ok(bg.calls[1].url.endsWith("/generations"));
   assert.ok(!bg.calls[1].opt.body.includes("pixels"));
   const fail = await run(photo, { ok: false });

@@ -11,6 +11,27 @@ function sample() {
 }
 const room = [125, 97, 153];
 const idx = (x, y = 40) => 4 * (y * 80 + x);
+test("source reduction is independent of the next key and preserves fine print", () => {
+  const a = sample();
+  for (let y = 2; y < 78; y++)
+    for (let x = 8; x < 72; x++)
+      for (let k = 0; k < 3; k++) a[idx(x, y) + k] += 40 - x;
+  a.set([6, 6, 6, 255], idx(16));
+  const b = a.slice();
+  lightPixels(a, 80, 80, room, 1, 0, 100);
+  lightPixels(b, 80, 80, [244, 224, 221], -1, 0, 100, "metal");
+  assert.deepEqual(a, b);
+  assert.equal(a[idx(16)], 6);
+  assert.ok(Math.abs(a[idx(22)] - a[idx(57)]) < 5);
+});
+test("the three surface finishes have different highlight profiles", () => {
+  const profiles = ["metal", "gloss", "matte"].map((finish) => {
+    const a = sample();
+    lightPixels(a, 80, 80, room, 1, 65, 82, finish);
+    return a[idx(25)];
+  });
+  assert.equal(new Set(profiles).size, 3);
+});
 test("scene light keeps the mask, protects ink and allows exact bypass", () => {
   const src = sample(),
     pixels = src.slice();
