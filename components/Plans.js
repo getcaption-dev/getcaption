@@ -236,6 +236,13 @@ export default function Plans({
       </div>
       {account?.manage && (
         <>
+          {!pro && (
+            <p role="status">
+              Polar still lists a subscription. Paid features are unavailable.
+              Check billing before subscribing again. If you received a refund,
+              contact support to close the subscription early.
+            </p>
+          )}
           <button
             className="dark"
             disabled={busy}

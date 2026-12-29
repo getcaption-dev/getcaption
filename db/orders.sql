@@ -76,8 +76,12 @@ begin
  order by (s.sku like 'business%') desc,s.until_at desc limit 1;
  tier:=coalesce(tier,'free');
  if subscription is null then
-   select s.sub_id,s.state into subscription,state from gc_private.memberships s join gc_private.purchases p on p.env=s.env and p.binding=s.order_id and p.sku=s.sku
-   where s.env=p_env and p.actor=p_actor and s.state not in ('expired','cancelled') order by s.changed desc limit 1;
+   -- A refunded period can still block a new subscription at Polar.
+   -- Preserve portal access until revocation or the scheduled end, without granting paid usage.
+   select s.sub_id,s.state,s.until_at into subscription,state,valid_until
+   from gc_private.memberships s join gc_private.purchases p on p.env=s.env and p.binding=s.order_id and p.sku=s.sku
+   where s.env=p_env and p.actor=p_actor and s.state <> 'expired'
+   and (s.state <> 'cancelled' or s.until_at>now()) order by s.changed desc limit 1;
  end if;
  select greatest(0,coalesce(sum(case sku when 'credits' then 100 when 'credits_50' then 50 when 'credits_150' then 150 when 'credits_500' then 500 else 0 end),0)-coalesce(u.spent,0)) into extra from gc_private.purchases
  where env=p_env and actor=p_actor and sku like 'credits%' and not refunded;
