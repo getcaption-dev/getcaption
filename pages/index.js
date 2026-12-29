@@ -41,9 +41,13 @@ export async function getServerSideProps({ res, query }) {
   // Strip it before rendering HTML or loading any subresources.
   if ("code" in query && ("state" in query || "iss" in query)) {
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.statusCode = 303;
-    res.setHeader("Location", "/");
-    res.end();
+    // Netlify can reattach the query to HTTP redirects. Navigate from a
+    // static, resource-free page instead. Never echo the incoming URL.
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("X-Robots-Tag", "noindex");
+    res.end(
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=/"><title>GetCaption</title></head><body><a href="/" rel="noreferrer">Continue to GetCaption</a></body></html>',
+    );
     return { props: {} };
   }
   const { configured } = await import("../lib/commerce.mjs");

@@ -1,13 +1,16 @@
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";
-test("strip forwarded OAuth parameters before rendering the studio", async ({ request }) => {
+test("strip forwarded OAuth parameters before rendering the studio", async ({ request, page }) => {
   const response = await request.get("/?code=demo-code&state=demo-state", { maxRedirects: 0 });
-  expect(response.status()).toBe(303);
-  expect(response.headers().location).toBe("/");
+  expect(response.status()).toBe(200);
+  expect(response.headers().location).toBeUndefined();
   expect(response.headers()["referrer-policy"]).toBe("no-referrer");
   expect(response.headers()["cache-control"]).toContain("no-store");
-  expect(await response.text()).toBe("");
+  expect(await response.text()).not.toMatch(/demo-code|demo-state|<script/);
+  await page.goto("/?code=demo-code&state=demo-state");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("button", { name: "Library" })).toBeVisible();
   expect((await request.get("/?checkout=return")).status()).toBe(200);
 });
 for (const width of [1440, 390, 768, 320]) {
