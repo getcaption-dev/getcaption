@@ -1,3 +1,4 @@
+import ToolLanguages from "../components/ToolLanguages";
 import Head from "next/head";
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
@@ -255,6 +256,7 @@ export default function SellerTool({ tool }) {
           </div>
           <h1>{title}</h1>
           <p>{intro}</p>
+          <ToolLanguages slug={slug} />
         </div>
         {photo ? (
           <section className="card studioPanel">

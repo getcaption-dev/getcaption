@@ -1,3 +1,42 @@
+test("translated tools publish reciprocal links and update locally", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const sitemap = await readFile("public/sitemap.xml", "utf8");
+  for (const slug of [
+    "product-description-generator",
+    "product-title-generator",
+    "hashtag-generator",
+  ]) {
+    for (const lang of ["en", "ko", "ja", "de", "fr", "es"]) {
+      const path = (lang === "en" ? "" : "/" + lang) + "/" + slug;
+      expect(sitemap).toContain(
+        "<loc>https://www.getcaption.ai" + path + "</loc>",
+      );
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("lang", lang);
+      await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
+        "href",
+        "https://www.getcaption.ai" + path,
+      );
+      await expect(page.locator("link[hreflang]")).toHaveCount(7);
+      if (lang === "en") continue;
+      await page.locator(".sellerForm input").first().fill("Moon");
+      await expect(page.locator(".sellerLine p").first()).toContainText("Moon");
+      if (slug === "hashtag-generator") {
+        await page.locator(".tagSet button").first().click();
+        await expect(page.locator(".tagSet button").first()).toHaveAttribute(
+          "aria-pressed",
+          "false",
+        );
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        path,
+      ).toBeLessThanOrEqual(320);
+    }
+  }
+});
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";

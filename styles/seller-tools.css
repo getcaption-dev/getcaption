@@ -1,3 +1,31 @@
+.gcLocal {
+  overflow-wrap: anywhere;
+}
+nav.gcLanguages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 20px;
+  position: static;
+  width: auto;
+  height: auto;
+  padding: 0;
+}
+nav.gcLanguages a {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: white;
+  color: #544b44;
+  font-size: 14px;
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 24px;
+}
+nav.gcLanguages a:is(:hover, [aria-current]) {
+  color: white;
+  background: #29241f;
+}
 .sellerLinks {
   border-top: 1px solid var(--line);
   padding: 34px 0 20px;
