@@ -217,11 +217,28 @@ test("scene preview keeps backdrops local and requires separate consent for each
   expect(sent).toEqual([{ scene: "cafe" }]);
   await page.getByLabel(/AI photography · Pro/).selectOption("studio");
   await expect(generate).toBeDisabled();
+  const ref = page.getByLabel("Reshoot reference");
+  await expect(ref).toBeVisible();
+  await expect(ref).toHaveAttribute("width", "768");
+  await page.getByLabel(/I agree to this request/).check();
+  await page.getByLabel("Reduce original lighting").fill("75");
+  await expect(generate).toBeDisabled();
+  expect(sent).toHaveLength(1);
   await page.getByLabel(/I agree to this request/).check();
   await generate.click();
   await expect(page.locator(".sceneBox fieldset")).toBeEnabled();
   await expect(preview).toBeVisible();
   expect(sent[1].pixels.length).toBe(768 * 768 * 4);
+  const rgb = Buffer.from(sent[1].pixels, "base64");
+  expect([...rgb.subarray(0, 3)]).toEqual([237, 237, 237]);
+  const same = await ref.evaluate((el) => {
+    const p = el.getContext("2d").getImageData(0, 0, 768, 768).data;
+    let value = 0;
+    for (let i = 0; i < p.length; i++)
+      if (i % 4 !== 3) value = (Math.imul(value, 31) + p[i]) | 0;
+    return value;
+  });
+  expect(rgb.reduce((v, x) => (Math.imul(v, 31) + x) | 0, 0)).toBe(same);
   await page.getByLabel(/AI photography · Pro/).selectOption("violet");
   await expect(generate).toBeDisabled();
   await page.getByLabel(/I agree to this request/).check();
@@ -276,6 +293,12 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   const lighting = panel.getByLabel("Scene lighting");
   await expect(lighting).toHaveValue("65");
   await lighting.press("Home");
+  const reduction = panel.getByLabel("Reduce original lighting");
+  await expect(reduction).toHaveValue("82");
+  const neutral = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await neutral).saveAs("test-results/scene-neutral.jpg");
+  await reduction.press("Home");
   const unlit = page.waitForEvent("download");
   await click("Save scene JPG");
   await (await unlit).saveAs("test-results/scene-unlit.jpg");
@@ -294,6 +317,7 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   await click("Save scene JPG");
   await (await fullEdge).saveAs("test-results/edge-full.jpg");
   await edge.fill("72");
+  await reduction.fill("82");
   await click("Violet matte · Free");
   await expect(lighting).toHaveValue("0");
   await lighting.press("End");
@@ -307,6 +331,9 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   const reverse = page.waitForEvent("download");
   await click("Save scene JPG");
   await (await reverse).saveAs("test-results/scene-reverse.jpg");
+  await panel.getByLabel("Product finish").selectOption("metal");
+  await expect(panel.getByLabel("Product finish")).toHaveValue("metal");
+  await panel.getByLabel("Product finish").selectOption("balanced");
   await click("Try sunlit marble · Free");
   await expect(direction).toHaveValue("1");
   await expect(dial).toHaveValue("43");

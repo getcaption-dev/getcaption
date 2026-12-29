@@ -3,6 +3,7 @@ import { scenes, isReshoot } from "../lib/scenes.mjs";
 import { encode, saveFile } from "../lib/channel-art.mjs";
 import { orient, paper, renderSurface } from "../lib/surface.mjs";
 import { readPhotoFile } from "../lib/read-photo.mjs";
+import { relitSubject } from "../lib/scene-light.mjs";
 
 function pixels(canvas) {
   const el = document.createElement("canvas");
@@ -21,7 +22,6 @@ function pixels(canvas) {
 }
 export default function SceneStudio({
   photography,
-  canvas,
   subject,
   settings,
   setEdgeBlend,
@@ -39,6 +39,10 @@ export default function SceneStudio({
   const [opened, setOpened] = useState(Boolean(photography?.landing));
   const [side, setSide] = useState(1);
   const [relight, setRelight] = useState(65);
+  const [reduction, setReduction] = useState(82);
+  const [finish, setFinish] = useState("balanced");
+  const reference = useRef(null);
+  const [prepared, setPrepared] = useState(null);
   const obj = useMemo(() => {
     if (!opened || !ready || !subject || result?.fixed) return null;
     try {
@@ -54,6 +58,43 @@ export default function SceneStudio({
   const out = useRef(null),
     lock = useRef(false);
   const edit = isReshoot(scene);
+  const canEdit = Boolean(
+    edit && photography?.run && opened && ready && subject,
+  );
+  // Keep the approved reference independent of local backgrounds, reflections
+  // and cast shadows. Never send a second image or the original file.
+  useEffect(() => {
+    setPrepared(null);
+    if (!canEdit || !reference.current) return;
+    const ctx = reference.current.getContext("2d");
+    ctx.fillStyle = "#ededed";
+    ctx.fillRect(0, 0, 768, 768);
+    try {
+      const source =
+        settings.mode === "Original"
+          ? subject
+          : relitSubject(orient(subject, 0), null, 1, 0, reduction);
+      const k = (706 * settings.scale) / 100 / Math.max(source.sw, source.sh);
+      const w = source.sw * k,
+        h = source.sh * k;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(
+        source.image,
+        source.sx,
+        source.sy,
+        source.sw,
+        source.sh,
+        (768 - w) / 2,
+        (768 - h) / 2,
+        w,
+        h,
+      );
+      setPrepared(subject);
+    } catch {
+      warn("Could not prepare the reference. Check your cutout.");
+    }
+  }, [canEdit, subject, settings.mode, settings.scale, reduction]);
+  const validReference = !edit || (canEdit && prepared === subject);
   useEffect(() => {
     if (!result || !opened || !ready) return;
     if (result.fixed)
@@ -68,6 +109,8 @@ export default function SceneStudio({
         result.violet,
         side,
         relight,
+        reduction,
+        finish,
       );
   }, [
     result,
@@ -82,11 +125,15 @@ export default function SceneStudio({
     gloss,
     side,
     relight,
+    reduction,
+    finish,
   ]);
   useEffect(() => {
     confirm(false);
   }, [
     subject,
+    reduction,
+    canEdit,
     settings.light,
     settings.edgeBlend,
     settings.scale,
@@ -99,7 +146,7 @@ export default function SceneStudio({
       lock.current ||
       !ready ||
       !subject ||
-      (!file && (!photography?.run || !consent))
+      (!file && (!photography?.run || !consent || !validReference))
     )
       return;
     lock.current = true;
@@ -119,7 +166,7 @@ export default function SceneStudio({
       else {
         const jpeg = await photography.run(
           "scene",
-          edit ? { scene, pixels: pixels(canvas.current) } : { scene },
+          edit ? { scene, pixels: pixels(reference.current) } : { scene },
         );
         image = new Image();
         image.src = "data:image/jpeg;base64," + jpeg;
@@ -223,6 +270,29 @@ export default function SceneStudio({
           Local composite uses your current cutout and crops the background to a
           square. Refine edges first.
         </small>
+        {settings.mode !== "Original" && (
+          <>
+            <label className="shotRange">
+              Reduce original lighting <span>{reduction}%</span>
+              <input
+                type="range"
+                aria-label="Reduce original lighting"
+                min="0"
+                max="100"
+                value={reduction}
+                onChange={(e) => {
+                  setReduction(Number(e.target.value));
+                  confirm(false);
+                }}
+              />
+            </label>
+            <small>
+              Softens existing highlights and shadows before local lighting or
+              an AI reshoot. Lower this for printed patterns. Use Refine edges
+              for shadows outside the product.
+            </small>
+          </>
+        )}
         <label>
           AI photography · Pro & Business
           <select
@@ -239,9 +309,21 @@ export default function SceneStudio({
             ))}
           </select>
         </label>
+        {canEdit && (
+          <>
+            <strong>Reshoot reference</strong>
+            <canvas
+              width="768"
+              height="768"
+              aria-label="Reshoot reference"
+              ref={reference}
+              style={{ maxWidth: 220, margin: "0 auto" }}
+            />
+          </>
+        )}
         <small>
           {edit
-            ? "Reshoot sends the visible studio preview (768 × 768) to OpenAI. Avoid faces and private information. AI can change labels, colors or shape."
+            ? "Reshoot sends the 768 × 768 reference to OpenAI after confirmation. Original mode includes the original background. Avoid faces and private information. AI can change labels, colors or shape."
             : "Only the scene choice is sent. OpenAI creates an empty backdrop. Your product is added on this device."}
         </small>
         {photography?.run ? (
@@ -249,6 +331,7 @@ export default function SceneStudio({
             <label className="sceneConsent">
               <input
                 type="checkbox"
+                disabled={!validReference}
                 checked={consent}
                 onChange={(e) => confirm(e.target.checked)}
               />
@@ -256,7 +339,7 @@ export default function SceneStudio({
             </label>
             <button
               type="button"
-              disabled={!ready || !consent}
+              disabled={!ready || !consent || !validReference}
               onClick={() => render(null)}
             >
               Generate image · 5 credits
@@ -333,6 +416,19 @@ export default function SceneStudio({
                   Blends the rim with the background in Studio and Social. Set
                   to 0 for the original cutout.
                 </small>
+                <label>
+                  Product finish
+                  <select
+                    aria-label="Product finish"
+                    value={finish}
+                    onChange={(e) => setFinish(e.target.value)}
+                  >
+                    <option value="balanced">Balanced</option>
+                    <option value="matte">Matte</option>
+                    <option value="gloss">Glossy</option>
+                    <option value="metal">Metal</option>
+                  </select>
+                </label>
                 <label className="shotRange">
                   Scene lighting <span>{relight}%</span>
                   <input
@@ -345,9 +441,8 @@ export default function SceneStudio({
                   />
                 </label>
                 <small>
-                  Adjusts product lighting in this scene only. Match the shadow
-                  direction to the background. Set to 0 to keep the original
-                  lighting.
+                  Finish and lighting affect this local scene only. Set both
+                  lighting sliders to 0 to keep the source lighting.
                 </small>
               </>
             )}
@@ -368,7 +463,7 @@ export default function SceneStudio({
               {result?.violet
                 ? "The camera is tilted. Align the product base with the ledge. Reflections are off."
                 : "Align the base with the surface and point the shadow away from the light."}{" "}
-              AI reshoots use the main studio preview.
+              AI reshoots use a separate reference.
             </small>
           </>
         )}

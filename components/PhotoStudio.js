@@ -443,7 +443,6 @@ export default function PhotoStudio({
               key={photoVersion}
               demoTilt={file === 1}
               photography={photography}
-              canvas={canvas}
               settings={settings}
               setEdgeBlend={setEdgeBlend}
               subject={subject.value}
