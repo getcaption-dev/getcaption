@@ -1,11 +1,17 @@
+import Library from "../components/Library";
+import Markets from "../components/Markets";
 import { tiers, languages } from "../lib/plans.mjs";
 import Voices from "../components/Voices";
+import PhotoBrief, { PhotoDemo } from "../components/PhotoBrief";
+import PageDesigner from "../components/PageDesigner";
+import PhotoStudio from "../components/PhotoStudio";
 import Plans from "../components/Plans";
 import Head from "next/head";
 import { useState, useEffect, useRef } from "react";
 import { signIn, signOut, useSession } from "next-auth/react";
 import {
   ArrowUpRight,
+  Camera,
   ArrowRight,
   BookOpen,
   Box,
@@ -19,11 +25,15 @@ import {
   RefreshCw,
   Save,
   Sparkles,
-  Trash2,
   Undo2,
   X,
   LoaderCircle,
   PenLine,
+  Globe2,
+  FileSpreadsheet,
+  Megaphone,
+  ShoppingBag,
+  Search,
 } from "lucide-react";
 import {
   categories,
@@ -50,16 +60,18 @@ export async function getServerSideProps({ res, query }) {
     );
     return { props: {} };
   }
-  const { configured } = await import("../lib/commerce.mjs");
+  const { configured, checkoutEnabled } = await import("../lib/commerce.mjs");
   const { authReady } = await import("../lib/auth");
   const { ready } = await import("../lib/gate.mjs");
+  const { imagesReady } = await import("../lib/image-service.mjs");
   return {
     props: {
-      checkoutEnabled: process.env.CHECKOUT_ENABLED === "true",
+      checkoutEnabled: checkoutEnabled(process.env),
       store:
         authReady() && configured(process.env) ? process.env.STORE_MODE : null,
       auth: authReady(),
       ai: authReady() && ready(process.env),
+      images: authReady() && ready(process.env) && imagesReady(process.env),
     },
   };
 }
@@ -78,6 +90,12 @@ const groups = [
   [7, 8],
 ];
 const tabs = ["Ads", "Product page", "Social & SEO"];
+const samples = draft(examples[0]);
+const previews = [
+  ["Ad", Megaphone, 1],
+  ["Headline", ShoppingBag, 3],
+  ["SEO", Search, 8],
+];
 const storage = "getcaption.shop.v1";
 const validItem = (x) =>
   x &&
@@ -96,16 +114,48 @@ const focusSection = (ref) =>
       block: "start",
     }),
   );
-export default function Studio({ auth, ai, store, checkoutEnabled }) {
+export default function Studio({ auth, ai, store, checkoutEnabled, images }) {
   const { data: session } = useSession();
   const [product, setProduct] = useState(empty);
+  const hasDetails = !!(
+    product.name ||
+    product.features ||
+    product.category ||
+    product.target
+  );
+  const [briefPhoto, setBriefPhoto] = useState(null);
+  const [outputPhoto, setOutputPhoto] = useState(null);
+  const [design, setDesign] = useState(false);
+  function applyPhoto(details, photo) {
+    setBriefPhoto(photo);
+    setProduct({
+      ...empty,
+      language: product.language,
+      tone: product.tone,
+      ...details,
+    });
+    setError("");
+    setItem(null);
+    nameInput.current?.focus();
+    notify("Check the details, then generate copy.");
+  }
+  const [teaser, setTeaser] = useState(0);
+  const nameInput = useRef();
   const [item, setItem] = useState(null);
   const [saved, setSaved] = useState([]);
   const [panel, setPanel] = useState("");
-  const [query, setQuery] = useState("");
+  const [brief, setBrief] = useState(null);
+  function localize(source) {
+    setBrief(source);
+    open("Localize copy");
+  }
   const [useAI, setAI] = useState(false);
   const [account, setAccount] = useState(null);
   const tier = tiers[account?.plan] || tiers.free;
+  const photography = {
+    enabled: images,
+    run: images && session && tier !== tiers.free ? request : null,
+  };
   const [voice, setVoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState(0);
@@ -115,6 +165,8 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
   const timer = useRef();
   const result = useRef();
   const editor = useRef();
+  const photoPanel = useRef();
+  const [studioOpen, setStudioOpen] = useState(false);
   const dialog = useRef();
   function notify(text) {
     clearTimeout(timer.current);
@@ -147,6 +199,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     }
     return () => clearTimeout(timer.current);
   }, []);
+  const [checkingPurchase, setCheckingPurchase] = useState(false);
   async function refresh(signal) {
     if (!session) return false;
     try {
@@ -156,7 +209,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
       if (!r.ok) throw Error();
       const data = await r.json();
       if (!signal?.aborted) setAccount(data);
-      return true;
+      return data;
     } catch {
       if (!signal?.aborted) setAccount(null);
       return false;
@@ -165,8 +218,51 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
   useEffect(() => {
     const ctrl = new AbortController();
     setAccount(null);
-    refresh(ctrl.signal);
-    return () => ctrl.abort();
+    const returning =
+      store &&
+      session &&
+      new URLSearchParams(location.search).get("checkout") === "return";
+    let expected, timerId;
+    if (returning) {
+      try {
+        expected = JSON.parse(sessionStorage.getItem("gc.pending"));
+      } catch {}
+    }
+    setCheckingPurchase(!!returning);
+    async function update(attempt) {
+      const result = await refresh(ctrl.signal);
+      if (!returning || ctrl.signal.aborted) return;
+      // Only the server grants access. Browser state just controls polling.
+      const arrived =
+        result &&
+        (expected?.plan
+          ? result.plan === expected.plan
+          : Number.isInteger(expected?.credits) &&
+            result.credits >= expected.credits);
+      if (!arrived && attempt < 6) {
+        timerId = setTimeout(
+          () => update(attempt + 1),
+          [1000, 2000, 3000, 4000, 5000, 7000][attempt],
+        );
+        return;
+      }
+      setCheckingPurchase(false);
+      if (!arrived)
+        notify(
+          "Check your balance before paying again. Use Refresh purchases if needed.",
+        );
+      const url = new URL(location.href);
+      url.searchParams.delete("checkout");
+      history.replaceState(history.state, "", url);
+      try {
+        sessionStorage.removeItem("gc.pending");
+      } catch {}
+    }
+    update(0);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timerId);
+    };
   }, [ai, session, store]);
   function login() {
     try {
@@ -178,7 +274,6 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     return signIn("google", { callbackUrl: location.origin + "/" });
   }
   function open(key) {
-    setQuery("");
     setPanel(key);
     dialog.current.showModal();
     dialog.current.scrollTop = 0;
@@ -215,7 +310,9 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
       },
     };
   }
-  function show(next) {
+  function show(next, photo = null) {
+    setOutputPhoto(photo);
+    setDesign(false);
     setError("");
     setItem(next);
     setTab(0);
@@ -223,14 +320,19 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     focusSection(result);
   }
   function loadExample(p) {
+    const photo = examples.indexOf(p);
+    setBriefPhoto(photo);
     setProduct({ ...p });
     setAI(false);
-    show({
-      product: { ...p },
-      fields: draft(p),
-      id: Date.now(),
-      source: "Basic",
-    });
+    show(
+      {
+        product: { ...p },
+        fields: draft(p),
+        id: Date.now(),
+        source: "Basic",
+      },
+      photo,
+    );
   }
   async function request(path, body) {
     const response = await fetch("/api/" + path, {
@@ -262,12 +364,15 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     setError("");
     try {
       const fields = useAI ? await request("kit", p) : draft(p);
-      show({
-        product: p,
-        fields,
-        id: Date.now(),
-        source: useAI ? "AI" : "Basic",
-      });
+      show(
+        {
+          product: p,
+          fields,
+          id: Date.now(),
+          source: useAI ? "AI" : "Basic",
+        },
+        briefPhoto,
+      );
     } catch (e) {
       setError(e.message + " Switch to Basic to keep working.");
     } finally {
@@ -303,9 +408,6 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     }
   }
 
-  const found = saved.filter((x) =>
-    x.product.name.toLowerCase().includes(query.toLowerCase()),
-  );
   return (
     <>
       <Head>
@@ -357,8 +459,8 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
         </div>
       </header>
       <main>
-        <section className="hero">
-          <div>
+        <section className="hero storefront">
+          <div className="pitch">
             <div className="eyebrow">
               <span />
               ECOMMERCE COPY STUDIO
@@ -366,22 +468,110 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
             <h1>
               One product.
               <br />
-              <em>Copy that sells.</em>
+              <em>Nine drafts.</em>
             </h1>
             <p>
-              Turn one product brief into ads, product pages and social posts.
+              Turn your product details into ads, a product page, a social
+              caption and a search title. Edit every word.
             </p>
+            <div className="studioActions">
+              <button
+                className="dark"
+                disabled={busy}
+                onClick={() => {
+                  nameInput.current?.focus({ preventScroll: true });
+                  focusSection(editor);
+                }}
+              >
+                Start writing <ArrowRight />
+              </button>
+              <button onClick={() => open("Catalog")}>
+                <FileSpreadsheet />
+                Import CSV
+              </button>
+              <button
+                aria-expanded={studioOpen}
+                onClick={() => {
+                  setStudioOpen(true);
+                  focusSection(photoPanel);
+                }}
+              >
+                <Camera /> Photo studio
+              </button>
+            </div>
+            <button className="marketsLaunch" onClick={() => localize(product)}>
+              <Globe2 /> Translate for local markets <ArrowRight />
+            </button>
           </div>
-          <div className="art">
-            <img
-              src="/mascot.webp"
-              alt=""
-              fetchPriority="high"
-              width="960"
-              height="640"
+          <div className="showcase">
+            <div
+              className="productPrint"
+              role="img"
+              aria-label="Amber dropper bottle of Dew Drop Serum"
             />
+            <div className="draftPrint">
+              <div
+                className="draftModes"
+                role="group"
+                aria-label="Sample copy format"
+              >
+                {previews.map(([label, Icon], i) => (
+                  <button
+                    key={label}
+                    aria-pressed={teaser === i}
+                    onClick={() => setTeaser(i)}
+                  >
+                    <Icon />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <blockquote aria-live="polite">
+                {samples[previews[teaser][2]]}
+              </blockquote>
+              <button
+                className="openDraft"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    item ||
+                    product.name ||
+                    product.features ||
+                    product.target ||
+                    product.category ||
+                    voice
+                  ) {
+                    open("Sample drafts");
+                    return;
+                  }
+                  loadExample(examples[0]);
+                  setTab(teaser);
+                }}
+              >
+                Explore all 9 drafts <ArrowUpRight />
+              </button>
+            </div>
           </div>
         </section>
+        {studioOpen && (
+          <section className="card studioPanel" ref={photoPanel}>
+            <div className="row between">
+              <h2>
+                <Camera /> Photo studio
+              </h2>
+              <button
+                aria-label="Close photo studio"
+                onClick={() => setStudioOpen(false)}
+              >
+                <X />
+              </button>
+            </div>
+            <PhotoStudio
+              photography={photography}
+              category={product.category}
+            />
+          </section>
+        )}
         <div className="workspace" ref={editor}>
           <form className="card composer" onSubmit={generate}>
             <div className="row between">
@@ -435,6 +625,24 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               </div>
             </div>
             <fieldset disabled={busy}>
+              {!ai && <PhotoDemo replace={hasDetails} onApply={applyPhoto} />}
+              {ai &&
+                (session ? (
+                  <PhotoBrief
+                    key={session.user.id + "-" + product.language}
+                    language={product.language}
+                    request={request}
+                    setBusy={setBusy}
+                    busy={busy}
+                    hasDetails={hasDetails}
+                    onApply={applyPhoto}
+                  />
+                ) : (
+                  <button type="button" className="photoPick" onClick={login}>
+                    <Sparkles />
+                    Sign in to start with a product photo
+                  </button>
+                ))}
               {useAI && !!tier.voices && session && (
                 <Voices
                   key={session.user.id}
@@ -450,6 +658,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                   Product name <i>*</i>
                   <input
                     {...field("name")}
+                    ref={nameInput}
                     required
                     maxLength="60"
                     placeholder="e.g. Cloud Tumbler"
@@ -515,14 +724,16 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                     <Sparkles />
                     {useAI && !session
                       ? "Sign in to generate"
-                      : "Generate copy"}
+                      : useAI
+                        ? "Generate copy · 1 credit"
+                        : "Generate copy"}
                     <ArrowRight />
                   </>
                 )}
               </button>
               {useAI && (
                 <small>
-                  {tier.name} · {tier.limit} AI actions per{" "}
+                  {tier.name} · {tier.limit} AI credits per{" "}
                   {tier.voices ? "month" : "day"}{" "}
                   {account
                     ? " · " +
@@ -576,6 +787,17 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 <h2>{item.product.name}</h2>
               </div>
               <div className="row actions">
+                <button
+                  className="designToggle"
+                  aria-expanded={design}
+                  onClick={() => setDesign(!design)}
+                >
+                  <LayoutGrid />
+                  {design ? "Back to copy" : "Design page"}
+                </button>
+                <button onClick={() => localize(item.product)}>
+                  <Globe2 /> Localize
+                </button>
                 <button onClick={() => copy(publishText(item))}>
                   <Copy />
                   Copy all
@@ -590,76 +812,93 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
                 </button>
               </div>
             </div>
-            <div className="tabs">
-              {tabs.map((t, i) => (
-                <button
-                  key={t}
-                  aria-pressed={tab === i}
-                  onClick={() => setTab(i)}
-                >
-                  {t} <b>{groups[i].length}</b>
-                </button>
-              ))}
-            </div>
-            {groups[tab].map((i) => (
-              <article key={i}>
-                <div className="row between">
-                  <label htmlFor={"out" + i}>
-                    <PenLine />
-                    {labels[i]}
-                  </label>
-                  <div className="row actions">
-                    <small>
-                      {item.fields[i].length} / {limits[i]}
-                    </small>
-                    {previous?.[0] === i && (
-                      <button
-                        disabled={busy}
-                        onClick={() => {
-                          setField(...previous);
-                          setPrevious(null);
-                        }}
-                      >
-                        <Undo2 />
-                        Undo
+            <PageDesigner
+              key={item.id}
+              active={design}
+              item={item}
+              edit={setField}
+              source={outputPhoto}
+              photography={photography}
+              busy={busy}
+            />
+            <div hidden={design}>
+              <div className="tabs">
+                {tabs.map((t, i) => (
+                  <button
+                    key={t}
+                    aria-pressed={tab === i}
+                    onClick={() => setTab(i)}
+                  >
+                    {t} <b>{groups[i].length}</b>
+                  </button>
+                ))}
+              </div>
+              {groups[tab].map((i) => (
+                <article key={i}>
+                  <div className="row between">
+                    <label htmlFor={"out" + i}>
+                      <PenLine />
+                      {labels[i]}
+                    </label>
+                    <div className="row actions">
+                      <small>
+                        {item.fields[i].length} / {limits[i]}
+                      </small>
+                      {previous?.[0] === i && (
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            setField(...previous);
+                            setPrevious(null);
+                          }}
+                        >
+                          <Undo2 />
+                          Undo
+                        </button>
+                      )}
+                      {ai && (
+                        <button
+                          disabled={busy || !item.fields[i].trim()}
+                          onClick={() => rewrite(i)}
+                        >
+                          <RefreshCw />
+                          Rewrite · 1 credit
+                        </button>
+                      )}
+                      <button onClick={() => copy(item.fields[i])}>
+                        <Copy />
+                        Copy
                       </button>
-                    )}
-                    {ai && (
-                      <button
-                        disabled={busy || !item.fields[i].trim()}
-                        onClick={() => rewrite(i)}
-                      >
-                        <RefreshCw />
-                        Rewrite · 1 credit
-                      </button>
-                    )}
-                    <button onClick={() => copy(item.fields[i])}>
-                      <Copy />
-                      Copy
-                    </button>
+                    </div>
                   </div>
-                </div>
-                <textarea
-                  id={"out" + i}
-                  rows={i < 3 ? 2 : i === 7 ? 7 : 4}
-                  maxLength={limits[i]}
-                  disabled={busy}
-                  value={item.fields[i]}
-                  onChange={(e) => setField(i, e.target.value)}
-                />
-              </article>
-            ))}
-            <small>
-              Edit any block. Check product claims before publishing and save
-              your changes to the library.
-            </small>
+                  <textarea
+                    id={"out" + i}
+                    rows={i < 3 ? 2 : i === 7 ? 7 : 4}
+                    maxLength={limits[i]}
+                    disabled={busy}
+                    value={item.fields[i]}
+                    onChange={(e) => setField(i, e.target.value)}
+                  />
+                </article>
+              ))}
+              <small>
+                Edit any block. Check product claims before publishing and save
+                your changes to the library.
+              </small>
+            </div>
             <div className="batch-promo">
               <div>
                 <strong>More products to list?</strong>
-                <p>Test three products from your CSV for free.</p>
+                <p>
+                  {tier.multi
+                    ? "Export up to " +
+                      tier.rows +
+                      " products in a channel format."
+                    : "Test three products from your CSV for free."}
+                </p>
               </div>
-              <button className="dark" onClick={() => open("Plans")}>
-                Try CSV export <ArrowRight />
+              <button className="dark" onClick={() => open("Catalog")}>
+                {tier.multi ? "Open catalog" : "Try CSV export"} <ArrowRight />
               </button>
             </div>
           </section>
@@ -674,6 +913,8 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
         </footer>
       </main>
       <dialog
+        className={panel === "Localize copy" ? "marketsDialog" : ""}
+        onClose={() => setPanel("")}
         ref={dialog}
         aria-label={panel}
         onClick={(e) => {
@@ -687,11 +928,44 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               <X />
             </button>
           </div>
-          {panel === "Plans" ? (
+          {panel === "Sample drafts" ? (
+            <div className="sampleReader">
+              <p>Preview only · Your product and edits are unchanged.</p>
+              {[
+                teaser,
+                ...groups.map((_, i) => i).filter((i) => i !== teaser),
+              ].map((group) => (
+                <section key={group}>
+                  <h3>{tabs[group]}</h3>
+                  {groups[group].map((i) => (
+                    <div key={i}>
+                      <small>{labels[i]}</small>
+                      <p>{samples[i]}</p>
+                    </div>
+                  ))}
+                </section>
+              ))}
+              <button className="dark" onClick={close}>
+                Back to my product
+              </button>
+            </div>
+          ) : panel === "Localize copy" ? (
+            <Markets
+              onPlans={() => open("Plans")}
+              product={brief}
+              ai={ai}
+              session={session}
+              tier={tier}
+              request={request}
+              login={login}
+            />
+          ) : panel === "Plans" || panel === "Catalog" ? (
             <Plans
+              catalogFirst={panel === "Catalog"}
               ai={ai}
               account={account}
               refresh={refresh}
+              checkingPurchase={checkingPurchase}
               store={store}
               checkoutEnabled={checkoutEnabled}
               session={session}
@@ -722,51 +996,20 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               </button>
             </>
           ) : panel === "Library" ? (
-            <>
-              <p>
-                Stored only in this browser. Avoid saving private data on shared
-                devices.
-              </p>
-              <input
-                placeholder="Search products"
-                aria-label="Search products"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {!found.length && (
-                <p>{query ? "No matches." : "No saved copy yet."}</p>
-              )}
-              {found.map((x) => (
-                <div className="entry row between" key={x.id}>
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      close();
-                      const { voice: savedVoice, ...input } = x.product;
-                      setProduct(input);
-                      setVoice(savedVoice || "");
-                      setAI(ai && x.source === "AI");
-                      show(x);
-                    }}
-                  >
-                    {x.product.name}
-                    <small>
-                      {new Date(x.id).toLocaleDateString("en-US")} ·{" "}
-                      {x.product.tone}
-                    </small>
-                  </button>
-                  <button
-                    aria-label="Remove saved set"
-                    onClick={() => {
-                      if (confirm("Remove this set from your library?"))
-                        persist(saved.filter((y) => y.id !== x.id));
-                    }}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              ))}
-            </>
+            <Library
+              saved={saved}
+              busy={busy}
+              persist={persist}
+              restore={(x) => {
+                close();
+                const { voice: savedVoice, ...input } = x.product;
+                setProduct(input);
+                setBriefPhoto(null);
+                setVoice(savedVoice || "");
+                setAI(ai && x.source === "AI");
+                show(x);
+              }}
+            />
           ) : (
             <>
               <h3>1. Introduce your product</h3>
@@ -778,14 +1021,15 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
               <p>
                 Basic mode uses local templates.{" "}
                 {ai
-                  ? "AI sends your brief to OpenAI. The plan limit includes rewrites and failed AI attempts."
+                  ? "AI sends your brief to OpenAI. Rewrites use credits. We try to restore credits if generation fails."
                   : "AI is currently offline."}{" "}
                 Check every claim before publishing.
               </p>
               <h3>3. Save or export</h3>
               <p>
                 Save before switching products. Your library is local to this
-                browser. Export a TXT file to keep a backup.
+                browser. Download a TXT file or select saved sets in Library to
+                export a CSV.
               </p>
               <button className="primary" onClick={close}>
                 Get started <ArrowRight />

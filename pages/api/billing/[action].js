@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth/next";
 import { authReady, authOptions } from "../../../lib/auth";
 import {
   configured,
+  checkoutEnabled,
   actorFor,
   membership,
   portal,
@@ -9,14 +10,16 @@ import {
 } from "../../../lib/commerce.mjs";
 import {
   canonical,
+  isPack,
   products,
   tiers,
   checkoutAvailable,
 } from "../../../lib/plans.mjs";
 import { ready } from "../../../lib/gate.mjs";
 import { draft } from "../../../lib/studio.mjs";
+import { channelCsv } from "../../../lib/csv.mjs";
 import { validProduct } from "../../../lib/options.mjs";
-export const config = { api: { bodyParser: { sizeLimit: "1200kb" } } };
+export const config = { api: { bodyParser: { sizeLimit: "3mb" } } };
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "private,no-store");
   const action = req.query.action;
@@ -45,21 +48,29 @@ export default async function handler(req, res) {
         ? res.json({ url: await portal(actor, e) })
         : res.status(403).end();
     if (action === "checkout") {
-      if (
-        !checkoutAvailable(
-          e.STORE_MODE,
-          ready(e),
-          e.CHECKOUT_ENABLED === "true",
-        )
-      )
+      if (!checkoutAvailable(e.STORE_MODE, ready(e), checkoutEnabled(e)))
         return res.status(503).end();
       const sku = req.body?.sku;
       if (typeof sku !== "string" || !Object.hasOwn(products, sku))
         return res.status(400).end();
-      if (subscription && sku !== "credits") return res.status(409).end();
+      if (subscription && !isPack(sku)) return res.status(409).end();
       return res.json({ url: await checkout(actor, e, sku) });
     }
     if (account.plan === "free") return res.status(403).end();
+    if (req.body?.channel !== undefined) {
+      let csv;
+      try {
+        csv = channelCsv(req.body.rows, req.body.channel, account.plan);
+      } catch {
+        return res.status(400).end();
+      }
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        'attachment; filename="catalog.csv"',
+      );
+      return res.status(200).send(csv);
+    }
     const rows = req.body;
     if (
       !Array.isArray(rows) ||

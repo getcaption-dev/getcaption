@@ -1,8 +1,568 @@
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";
-test("strip forwarded OAuth parameters before rendering the studio", async ({ request, page }) => {
-  const response = await request.get("/?code=demo-code&state=demo-state", { maxRedirects: 0 });
+import { readFile } from "node:fs/promises";
+import Papa from "papaparse";
+import { channelCsv } from "../lib/csv.mjs";
+import { unzipSync } from "fflate";
+import { formats } from "../lib/product-shot.mjs";
+test("scene preview keeps backdrops local and requires separate consent for each AI request", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.route("**/api/auth/session", (r) =>
+    r.fulfill({
+      json: { user: { id: "test" }, expires: "2099-01-01T00:00:00Z" },
+    }),
+  );
+  await page.route("**/api/checkUsage", (r) =>
+    r.fulfill({ json: { plan: "pro", credits: 0, remaining: 450 } }),
+  );
+  await page.route("**/?scene-test", async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({
+      response: res,
+      body: (await res.text())
+        .replace('"ai":false', '"ai":true')
+        .replace('"auth":false', '"auth":true')
+        .replace('"images":false', '"images":true'),
+    });
+  });
+  const sent = [];
+  await page.goto("/?scene-test");
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Photo studio");
+  await page.locator(".sceneBox summary").click();
+  const preview = page.getByLabel("Scene preview");
+  const jpg = await page
+    .locator(".shotFrame canvas")
+    .evaluate((el) => el.toDataURL("image/jpeg").split(",")[1]);
+  await page.route("**/api/scene", (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ json: { captions: jpg } });
+  });
+  await page
+    .getByLabel(/Use your own background/)
+    .setInputFiles("public/products.webp");
+  await expect(preview).toBeVisible();
+  expect(sent).toHaveLength(0);
+  const generate = page.getByRole("button", {
+    name: "Generate image · 5 credits",
+  });
+  await expect(generate).toBeDisabled();
+  await page.getByLabel(/I agree to this request/).check();
+  await generate.click();
+  await expect(page.locator(".sceneBox fieldset")).toBeEnabled();
+  expect(sent).toEqual([{ scene: "cafe" }]);
+  await page.getByLabel(/AI photography · Pro/).selectOption("studio");
+  await expect(generate).toBeDisabled();
+  await page.getByLabel(/I agree to this request/).check();
+  await generate.click();
+  await expect(page.locator(".sceneBox fieldset")).toBeEnabled();
+  await expect(preview).toBeVisible();
+  expect(sent[1].pixels.length).toBe(768 * 768 * 4);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  const download = page.waitForEvent("download");
+  await click("Save scene JPG");
+  expect((await download).suggestedFilename()).toBe("product-scene.jpg");
+  await click("Social");
+  await click("Try recommended · Studio");
+  await click("Try Dew Drop Serum");
+  await click("Try recommended · Atelier");
+  await expect(page.getByText(/Fonts · Cormorant Garamond/)).toBeVisible();
+  await click("Design templates");
+  await page.getByLabel("Recommend by category").selectOption("Tech");
+  await click("Try recommended · Pulse");
+  await expect(page.getByText(/Fonts · Anton/)).toBeVisible();
+});
+test("photo studio delivers ten local channel exports and supports tracing", async ({
+  page,
+}) => {
+  test.setTimeout(45000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.context().setOffline(true);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  await page.getByRole("button", { name: "Photo studio", exact: true }).click();
+  const panel = page.locator(".shot"),
+    preview = panel.locator(".shotFrame canvas");
+  const click = (name) =>
+    panel.getByRole("button", { name, exact: true }).click();
+  await expect(preview).toHaveAttribute("width", "1600");
+  await panel.locator(".sceneBox summary").click();
+  const dial = panel.getByLabel("Scene reflection");
+  await expect(dial).toHaveValue("0");
+  const matte = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await matte).saveAs("test-results/scene-matte.jpg");
+  await click("Try sunlit marble · Free");
+  await expect(dial).toHaveValue("43");
+  await expect(panel.getByLabel("Scene preview")).toBeVisible();
+  const sample = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await sample).saveAs("test-results/scene-marble.jpg");
+  const floorPrint = () =>
+    panel.getByLabel("Scene preview").evaluate((el) =>
+      el
+        .getContext("2d")
+        .getImageData(330, 826, 364, 126)
+        .data.reduce((h, x) => Math.imul(h ^ x, 16777619), 1),
+    );
+  const polished = await floorPrint();
+  await dial.press("Home");
+  await expect(dial).toHaveValue("0");
+  await expect.poll(floorPrint).not.toBe(polished);
+  await panel.getByLabel("Scene angle").press("ArrowRight");
+  await expect(panel.getByLabel("Scene angle")).toHaveValue("-16");
+  await panel.locator(".sceneBox summary").click();
+  for (const type of ["social", "market"]) {
+    await click(type === "social" ? "Social" : "Marketplace");
+    if (type === "social") {
+      await panel
+        .getByLabel("Social headline")
+        .fill("Coffee 라벤더빛 커피 타임");
+      await panel.locator(".typePicker summary").click();
+      const prints = new Set();
+      for (const option of await panel.locator(".typeGrid button").all()) {
+        await option.click();
+        await expect(
+          panel.getByRole("button", { name: "All 5 · ZIP" }),
+        ).toBeEnabled();
+        prints.add(
+          await preview.evaluate((el) =>
+            el
+              .getContext("2d")
+              .getImageData(0, 155, 1080, 220)
+              .data.reduce((h, x) => Math.imul(h ^ x, 16777619), 1),
+          ),
+        );
+      }
+      expect(prints.size).toBe(10);
+      await panel.getByLabel("Korean font").selectOption("black-han-sans");
+      await expect(panel.locator(".typePicker summary")).toContainText(
+        "검은고딕",
+      );
+      await click("Anton");
+      await click("Design templates");
+      for (const name of [
+        "Studio",
+        "Pulse",
+        "Matcha",
+        "Sorbet",
+        "Muse",
+        "Atelier",
+      ]) {
+        await click(name + " template");
+        await expect(
+          panel.getByRole("button", { name: name + " template" }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await expect(
+          panel.getByRole("button", { name: "All 5 · ZIP" }),
+        ).toBeEnabled();
+        await expect(panel.getByLabel("Social headline")).toHaveValue(
+          "Coffee 라벤더빛 커피 타임",
+        );
+      }
+      await expect(
+        panel.locator(".templateGrid canvas[width='216']"),
+      ).toHaveCount(6);
+      await panel
+        .locator(".templateGrid")
+        .screenshot({ path: "test-results/templates.png" });
+    }
+    await expect(preview).toHaveAttribute(
+      "width",
+      type === "social" ? "1080" : "2000",
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+    if (type === "market")
+      expect(
+        await preview.evaluate((el) => [
+          ...el.getContext("2d").getImageData(1, 1, 1, 1).data,
+        ]),
+      ).toEqual([255, 255, 255, 255]);
+    const pending = page.waitForEvent("download");
+    await click("All 5 · ZIP");
+    const zip = unzipSync(await readFile(await (await pending).path()));
+    expect(Object.keys(zip)).toHaveLength(5);
+    for (const [id, [, w, h, group]] of Object.entries(formats))
+      if (group === type) {
+        const file = Buffer.from(zip[id + "-" + w + "x" + h + ".jpg"]);
+        const pos = file.indexOf(Buffer.from([255, 192]));
+        expect(pos).toBeGreaterThan(0);
+        expect(file.readUInt16BE(pos + 5)).toBe(h);
+        expect(file.readUInt16BE(pos + 7)).toBe(w);
+      }
+  }
+  await click("Refine edges");
+  const brush = panel.getByLabel("Refine product mask");
+  await brush.click({ position: { x: 120, y: 100 } });
+  await click("Restore");
+  await brush.click({ position: { x: 120, y: 100 } });
+  await click("Undo stroke");
+  await click("Outline");
+  const guide = panel.locator(".shotGuide");
+  for (const [x, y] of [
+    [100, 15],
+    [180, 60],
+    [120, 190],
+    [50, 150],
+  ])
+    await guide.click({ position: { x, y } });
+  await expect(preview).toBeVisible();
+  await click("Clear outline");
+  await expect(preview).toBeHidden();
+  await click("Original");
+  await expect(preview).toBeVisible();
+  await panel.getByLabel("Studio photo").setInputFiles("public/products.webp");
+  await expect(panel.getByLabel("Background sensitivity")).toBeVisible();
+  await click("Original");
+  await expect(preview).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test("design a photo page offline and download both formats", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.context().setOffline(true);
+  await page.setViewportSize({ width: 1280, height: 920 });
+  await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.getByText("Cloud Tumbler", { exact: true }).click();
+  await click("Design page");
+  const proof = page.getByLabel("Product page preview");
+  await expect(proof).toHaveAttribute("width", "1080");
+  await expect(proof).toBeVisible();
+  await page
+    .locator(".designer")
+    .screenshot({ path: "test-results/designer.png" });
+  const download = async (ext) => {
+    const pending = page.waitForEvent("download");
+    await click("Download " + ext);
+    const file = await pending;
+    const data = await readFile(await file.path());
+    expect(file.suggestedFilename()).toMatch(
+      new RegExp("-page[.]" + ext.toLowerCase() + "$"),
+    );
+    expect(data.length).toBeGreaterThan(16000);
+    if (ext === "PNG") {
+      expect(data.readUInt32BE(16)).toBe(1080);
+      expect(data.readUInt32BE(20)).toBe(
+        Number(await proof.getAttribute("height")),
+      );
+      expect(data.readUInt32BE(20)).toBeGreaterThan(1300);
+    } else expect(data.readUInt16BE(0)).toBe(0xffd8);
+  };
+  await download("PNG");
+  await click("Design templates");
+  await click("Matcha template");
+  await expect(
+    page.getByRole("button", { name: "Split", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".templateGrid canvas[width='216']")).toHaveCount(
+    6,
+  );
+  await page
+    .locator(".templateGrid")
+    .screenshot({ path: "test-results/page-templates.png" });
+  await download("PNG");
+  await click("Social & market images");
+  await click("Mint backdrop");
+  await click("Use studio shot on detail page");
+  await expect(proof).toBeVisible();
+  await click("Social & market images");
+  await expect(
+    page.getByRole("button", { name: "Mint backdrop" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await click("Detail page");
+  await click("Cover");
+  await click("Onyx palette");
+  await page.getByLabel("Photo framing").selectOption("Fill");
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page
+    .getByRole("region", { name: "Page designer" })
+    .getByLabel("Headline")
+    .fill("매일의 커피 한 잔");
+  await expect(proof).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await download("JPG");
+  await click("Remove design photo");
+  await page.getByLabel("Design photo").setInputFiles({
+    name: "bad.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("bad"),
+  });
+  await expect(page.getByText(/Choose a readable/)).toBeVisible();
+  await page.getByLabel("Design photo").setInputFiles("public/products.webp");
+  await expect(proof).toBeVisible();
+  await click("Back to copy");
+  await click("Product page");
+  await expect(page.locator("#out3")).toHaveValue("매일의 커피 한 잔");
+  await click("Design page");
+  await expect(proof).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test("photo preview stays local until consent, review before applying", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.route("**/api/auth/session", (r) =>
+    r.fulfill({
+      json: { user: { id: "fixture" }, expires: "2099-01-01T00:00:00Z" },
+    }),
+  );
+  await page.route("**/api/checkUsage", (r) =>
+    r.fulfill({ json: { plan: "free", remaining: 2, credits: 0 } }),
+  );
+  await page.route("**/?photo-test", async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({
+      response: res,
+      body: (await res.text())
+        .replace('"ai":false', '"ai":true')
+        .replace('"auth":false', '"auth":true'),
+    });
+  });
+  let sent = [];
+  await page.route("**/api/photo", (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({
+      json: {
+        captions: {
+          name: "Purple tumbler",
+          category: "Home & living",
+          features: "Purple lid\nMatching straw",
+        },
+      },
+    });
+  });
+  await page.goto("/?photo-test");
+  const input = page.getByLabel("Product photo file");
+  await input.setInputFiles({
+    name: "invalid.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from("not a photo"),
+  });
+  await expect(page.getByText(/Choose a readable/)).toBeVisible();
+  await input.setInputFiles("public/products.webp");
+  await page.getByRole("button", { name: "Remove photo" }).click();
+  await input.setInputFiles("public/products.webp");
+  const analyze = page.getByRole("button", { name: /Analyze photo/ });
+  await expect(analyze).toBeVisible();
+  expect(sent.length).toBe(0);
+  await analyze.click();
+  const use = page.getByRole("button", { name: "Use these details" });
+  await expect(use).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(Object.keys(sent[0]).sort()).toEqual(["language", "pixels"]);
+  expect(sent[0].pixels).toHaveLength(384 * 384 * 4);
+  const name = page.getByPlaceholder("e.g. Cloud Tumbler");
+  await expect(name).toHaveValue("");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await use.click();
+  await expect(name).toHaveValue("Purple tumbler");
+  await name.fill("Edited cup");
+  await page
+    .getByRole("button", { name: "Generate copy", exact: true })
+    .click();
+  await expect(page.locator("#out0")).toHaveValue(/Edited cup/);
+  expect(sent.length).toBe(1);
+});
+test("checkout return waits for a delayed paid order without a second payment", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({
+      json: { user: { id: "fixture" }, expires: "2099-01-01T00:00:00Z" },
+    }),
+  );
+  let reads = 0;
+  await page.route("**/api/billing/access", (route) =>
+    route.fulfill({
+      json:
+        ++reads === 1
+          ? { plan: "free", remaining: 3, credits: 50 }
+          : { plan: "pro", remaining: 500, credits: 50, manage: true },
+    }),
+  );
+  await page.route("**/?checkout=return", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /"store":null/,
+      '"store":"test"',
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.addInitScript(() =>
+    sessionStorage.setItem("gc.pending", JSON.stringify({ plan: "pro" })),
+  );
+  await page.goto("/?checkout=return");
+  await expect(page.getByText("Checking your purchase…")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Buy 50 credits", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText("500 included AI credits left · 50 extra credits"),
+  ).toBeVisible();
+  await expect(page.getByText("Pro plan", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  expect(reads).toBe(2);
+  // The new plan should unlock channel exports without reloading the page.
+  await page.route("**/api/billing/batch", async (route) => {
+    const { rows, channel } = route.request().postDataJSON();
+    await route.fulfill({
+      contentType: "text/csv; charset=utf-8",
+      body: channelCsv(rows, channel, "pro"),
+    });
+  });
+  await page.locator('input[accept=".csv"]').setInputFiles({
+    name: "shop.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "name,category,features,target,tone,language\nカップ,Other,白い磁器,,Warm,日本語",
+    ),
+  });
+  await expect(page.locator(".channelPreview")).toContainText("Rakuten");
+  await page.getByLabel("Export format").selectOption("Shopify");
+  const downloaded = page.waitForEvent("download");
+  await page.getByText("Export catalog", { exact: true }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe("getcaption-shopify.csv");
+  const item = Papa.parse(await readFile(await file.path(), "utf8"), {
+    header: true,
+  }).data[0];
+  expect(item.Market).toBe("JP");
+  expect(item["Product description"]).toContain("白い磁器");
+});
+test("market previews keep names, isolate translations and export only active channels", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await page.getByText("Translate for local markets").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Local features")).toHaveValue(/600 ml/);
+  await expect(dialog.getByText(/#텀블러/).first()).toBeVisible();
+  await dialog.getByLabel("Sell in").selectOption("JP");
+  await expect(
+    dialog.getByText("Rakuten", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Local features")).toHaveValue(/ストロー/);
+  await page.setViewportSize({ width: 1280, height: 1450 });
+  await dialog.screenshot({ path: "test-results/market-studio.png" });
+  await expect(dialog.getByText("Export CSV")).toBeDisabled();
+  await dialog.getByLabel("Sell in").selectOption("KR");
+  await expect(
+    dialog.getByRole("button", { name: "Etsy", exact: true }),
+  ).toBeDisabled();
+  const download = page.waitForEvent("download");
+  await dialog.getByText("Export CSV").click();
+  const data = Papa.parse(
+    await readFile(await (await download).path(), "utf8"),
+    { header: true },
+  ).data;
+  expect(new Set(data.map((row) => row.channel)).size).toBe(1);
+  expect(
+    data.every(
+      (row) =>
+        row.product === "Cloud Tumbler" &&
+        row.market === "KR" &&
+        row.channel === "Instagram",
+    ),
+  ).toBeTruthy();
+  await page.setViewportSize({ width: 320, height: 820 });
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.getByLabel("Original features").fill("Blue 50 ml");
+  await expect(dialog.getByLabel("Local features")).toHaveValue("");
+  await expect(dialog.getByText("Export CSV")).toBeDisabled();
+  await dialog.getByLabel("Local features").fill("ブルー 50 ml");
+  await dialog.getByLabel("Local audience").fill("旅行好きの方");
+  await expect(dialog.getByText("Export CSV")).toBeEnabled();
+  await dialog.getByLabel("Sell in").selectOption("FR");
+  await expect(dialog.getByLabel("Local features")).toHaveValue("");
+  expect((await request.post("/api/translate", { data: {} })).status()).toBe(
+    503,
+  );
+});
+
+test("library searches edited copy and exports only selected sets across filters", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.goto("/");
+  for (const [name, copy] of [
+    ["Cloud Tumbler", "=1+2"],
+    ["Dew Drop Serum", "아침, 수분 케어"],
+    ["Jeju Matcha Latte", "Smooth tea"],
+  ]) {
+    await page.getByText(name, { exact: true }).first().click();
+    await page.locator("#out0").fill(copy);
+    await page.getByText("Save", { exact: true }).click();
+  }
+  await page.reload();
+  const library = page.getByRole("button", { name: "Library", exact: true });
+  await library.click();
+  const search = page.getByLabel("Search products");
+  const csv = page.getByRole("button", { name: /Export CSV/ });
+  await expect(csv).toBeDisabled();
+  await search.fill("수분 serum");
+  await page.getByText("Select 1 found").click();
+  await search.fill("TUMBLER");
+  await expect(
+    page.getByRole("status").filter({ hasText: /outside this search/ }),
+  ).toBeVisible();
+  await page.getByLabel("Select Cloud Tumbler").check();
+  await expect(csv).toHaveText(/\(2\)/);
+  expect(
+    await page
+      .locator("dialog")
+      .evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const file = page.waitForEvent("download");
+  await csv.click();
+  const data = await readFile(await (await file).path(), "utf8");
+  const { data: rows, errors } = Papa.parse(data, { header: true });
+  expect(errors).toEqual([]);
+  expect(rows.map((x) => x.name)).toEqual(["Dew Drop Serum", "Cloud Tumbler"]);
+  expect(rows.map((x) => x["Ad A"])).toEqual(["아침, 수분 케어", "'=1+2"]);
+  expect(Object.keys(rows[0])).toHaveLength(15);
+  await page.getByText("Clear all", { exact: true }).click();
+  await expect(csv).toBeDisabled();
+  await search.fill("");
+  await page.getByText("Select 3 sets").click();
+  await page.keyboard.press("Escape");
+  await library.click();
+  await expect(csv).toBeDisabled();
+});
+test("strip forwarded OAuth parameters before rendering the studio", async ({
+  request,
+  page,
+}) => {
+  const response = await request.get("/?code=demo-code&state=demo-state", {
+    maxRedirects: 0,
+  });
   expect(response.status()).toBe(200);
   expect(response.headers().location).toBeUndefined();
   expect(response.headers()["referrer-policy"]).toBe("no-referrer");
@@ -12,6 +572,34 @@ test("strip forwarded OAuth parameters before rendering the studio", async ({ re
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("button", { name: "Library" })).toBeVisible();
   expect((await request.get("/?checkout=return")).status()).toBe(200);
+});
+test("studio samples open the chosen output and comparing plans keeps the catalog", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Start writing").click();
+  await expect(page.getByPlaceholder("e.g. Cloud Tumbler")).toBeFocused();
+  await button("Headline").click();
+  const title = await page.locator(".draftPrint blockquote").innerText();
+  await button("Explore all 9 drafts").click();
+  await expect(page.locator("#out3")).toHaveValue(title);
+  await page.locator("#out3").fill("Keep my edited headline");
+  await button("SEO").click();
+  await button("Explore all 9 drafts").click();
+  await expect(page.locator(".sampleReader section").first()).toContainText(
+    await page.locator(".draftPrint blockquote").innerText(),
+  );
+  await button("Back to my product").click();
+  await expect(page.locator("#out3")).toHaveValue("Keep my edited headline");
+  await button("Import CSV").click();
+  await button("Try sample products").click();
+  await button("Next product").click();
+  await button("Compare plans").click();
+  await expect(page.locator(".priceTop")).toBeInViewport();
+  await button("Back to catalog").click();
+  await expect(page.locator(".channelPreview")).toContainText("Cloud Tumbler");
+  await expect(page.locator(".catalogTools summary")).toBeInViewport();
 });
 for (const width of [1440, 390, 768, 320]) {
   test("studio " + width, async ({ page, request }) => {
@@ -60,6 +648,7 @@ for (const width of [1440, 390, 768, 320]) {
     expect(errors).toEqual([]);
     for (const path of [
       "kit",
+      "photo",
       "billing/checkout",
       "billing/webhook",
       "rephrase",
@@ -75,8 +664,25 @@ test("offline preview and guide work without the network", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.context().setOffline(true);
-  await page.goto(pathToFileURL(resolve("../GetCaption-Preview.html")).href);
-  await page.getByText("Dew Drop Serum", { exact: true }).click();
+  await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  await page.getByText(/Try a photo example/).click();
+  await page.getByRole("button", { name: "Use sample details" }).click();
+  await expect(page.getByPlaceholder("e.g. Cloud Tumbler")).toHaveValue(
+    /텀블러/,
+  );
+  await page
+    .getByRole("button", { name: "Generate copy", exact: true })
+    .click();
+  await expect(page.locator("#out0")).toHaveValue(/텀블러/);
+  await expect(page.locator(".area textarea")).not.toHaveValue(/600/);
+  await page.reload();
+  await page.getByText("Translate for local markets").click();
+  await expect(
+    page.getByRole("dialog").getByLabel("Local features"),
+  ).toHaveValue(/600 ml/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await page.getByRole("button", { name: /Beauty Dew Drop Serum/ }).click();
   await expect(page.locator("#out0")).toHaveValue(/dropper/);
   await page.getByText("Seller guide").click();
   await expect(page.getByRole("heading").first()).toHaveText(/storefront/);
@@ -113,12 +719,24 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
   await page.goto("/");
   await page.getByText("Cloud Tumbler", { exact: true }).click();
   await page.getByText("Try CSV export").click();
+  await expect(page.getByText("Try sample products")).toBeInViewport();
+  await page.getByText("Try sample products").click();
+  const next = page.getByRole("button", { name: "Next product" });
+  await next.click();
+  await expect(page.locator(".channelPreview")).toContainText("Cloud Tumbler");
+  await next.click();
+  await expect(next).toBeDisabled();
+  await page.getByText("Clear catalog").click();
+  await expect(page.locator(".channelPreview")).toHaveCount(0);
+  await page
+    .getByLabel("Export format")
+    .selectOption({ label: "Basic copy kit · English & Korean" });
   const data =
     "name,category,features,target,tone,language\n" +
     [1, 2, 3, 4]
       .map((i) => "Item" + i + ",Beauty,Water based,,Warm,English")
       .join("\n");
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator('input[accept=".csv"]').setInputFiles({
     name: "local.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(data),
@@ -130,6 +748,18 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
   ).readFile(await (await file).path(), "utf8");
   expect(csv).toContain("Item3");
   expect(csv).not.toContain("Item4");
+  const format = page.getByLabel("Export format");
+  await expect(format.locator('option[value="Shopify"]')).toBeDisabled();
+  await format.selectOption("Instagram");
+  await expect(page.locator(".channelPreview")).toContainText("#Item1");
+  const social = page.waitForEvent("download");
+  await page.getByText("Export first 3 products").click();
+  const posts = Papa.parse(
+    await readFile(await (await social).path(), "utf8"),
+    { header: true },
+  ).data;
+  expect(posts).toHaveLength(3);
+  expect(posts[2].Hashtags).toContain("#Item3");
   await expect(
     page.getByRole("link", { name: /Ask about Pro/ }),
   ).toHaveAttribute("href", /^mailto:getcaption\.service@gmail.com/);
@@ -147,11 +777,14 @@ test("monthly and annual plans display consistent price and credit pack on mobil
     await page.setViewportSize({ width, height: 940 });
     await page.goto("/");
     await page.getByText("Pricing").click();
-    await expect(page.locator(".tier.business strong")).toHaveText("$29.99");
+    await expect(page.locator(".tier.business strong")).toHaveText("$69.99");
+    await expect(page.locator(".tier.pro strong")).toHaveText("$29.99");
     await page.getByRole("button", { name: /Annual/ }).click();
-    await expect(page.locator(".tier.business strong")).toHaveText("$287.90");
-    await expect(page.locator(".tier.pro strong")).toHaveText("$95.90");
-    await expect(page.locator(".pack")).toContainText("$4.99");
+    await expect(page.locator(".tier.business strong")).toHaveText("$671.90");
+    await expect(page.locator(".tier.pro strong")).toHaveText("$287.90");
+    await expect(page.locator(".pack")).toContainText("$6.99");
+    for (const price of ["$14.99", "$39.99"])
+      await expect(page.locator(".pack")).toContainText(price);
     expect(
       await page
         .locator("dialog")
@@ -160,11 +793,18 @@ test("monthly and annual plans display consistent price and credit pack on mobil
     await page.screenshot({ path: "test-results/plans-" + width + ".png" });
   }
 });
-test("AdSense verification does not turn on advertising",async({page,request})=>{
-  await page.goto("/")
-  await expect(page.locator('meta[name="google-adsense-account"]')).toHaveAttribute('content','ca-pub-7188865346096419')
-  const ads=await request.get('/ads.txt')
-  expect((await ads.text()).trim()).toBe('google.com, pub-7188865346096419, DIRECT, f08c47fec0942fa0')
-  await page.goto('/guide')
-  await expect(page.locator('script[src*="googlesyndication"]')).toHaveCount(0)
-})
+test("AdSense verification does not turn on advertising", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.locator('meta[name="google-adsense-account"]'),
+  ).toHaveAttribute("content", "ca-pub-7188865346096419");
+  const ads = await request.get("/ads.txt");
+  expect((await ads.text()).trim()).toBe(
+    "google.com, pub-7188865346096419, DIRECT, f08c47fec0942fa0",
+  );
+  await page.goto("/guide");
+  await expect(page.locator('script[src*="googlesyndication"]')).toHaveCount(0);
+});
