@@ -66,3 +66,26 @@ test("a strong pre-existing gradient can be reversed with a new key", () => {
   lightPixels(a, 80, 80, room, -1, 100);
   assert.ok(a[idx(57)] > a[idx(22)]);
 });
+test("the lit foot keeps its brightness above a narrow contact shadow", () => {
+  const w = 100,
+    h = 200;
+  const offset = (x, y) => 4 * (y * w + x);
+  const pixels = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const inset = y < 40 ? 45 : Math.floor((y - 40) / 16);
+    for (let x = inset; x < w - inset; x++) {
+      const value = 210 - x * 0.8 - (y > 190 ? 22 : 0);
+      pixels.set([value, value, value, 255], offset(x, y));
+    }
+  }
+  const neutral = pixels.slice(),
+    lit = pixels.slice(),
+    reversed = pixels.slice();
+  lightPixels(neutral, w, h, room, -1, 0, 100);
+  lightPixels(lit, w, h, room, -1, 65, 100);
+  lightPixels(reversed, w, h, room, 1, 65, 100);
+  assert.ok(neutral[offset(80, 195)] >= neutral[offset(80, 170)] - 10);
+  assert.ok(lit[offset(80, 195)] >= lit[offset(80, 170)] - 10);
+  assert.ok(lit[offset(80, 195)] > lit[offset(80, 199)] + 5);
+  assert.ok(lit[offset(80, 195)] > reversed[offset(80, 195)] + 50);
+});
