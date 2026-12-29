@@ -120,6 +120,21 @@ for (const mode of ["generate", "rephrase"]) {
 test("usage read never invokes AI", async () =>
   assert.equal((await run("usage", { method: "GET" })).calls.length, 1));
 
+test("signed-in usage reads work with billing and AI off, without spending credits", async () => {
+  const off = { ...env, STORE_MODE: "off", AI_ENABLED: "false", OPENAI_API_KEY: "" };
+  const read = (id) => run("usage", { method: "GET" }, { status: "ok", remaining: 3 }, id, off);
+  const result = await read("member");
+  assert.equal(result.code, 200);
+  assert.equal(result.data.remaining, 3);
+  assert.deepEqual(result.calls, [off.SUPABASE_URL + "/rest/v1/rpc/gc_membership"]);
+  const anon = await read(null);
+  assert.equal(anon.code, 401);
+  assert.equal(anon.calls.length, 0);
+  const write = await run("generate", {}, null, "member", off);
+  assert.equal(write.code, 503);
+  assert.equal(write.calls.length, 0);
+});
+
 test("advanced model follows server membership only", async () => {
   const r = await run(
     "generate",

@@ -35,11 +35,20 @@ import {
 } from "../lib/options.mjs";
 import { draft, examples, download, publishText } from "../lib/studio.mjs";
 
-export async function getServerSideProps({ res }) {
+export async function getServerSideProps({ res, query }) {
+  res.setHeader("Cache-Control", "private,no-store");
+  // A hosting redirect may forward the provider's query to the home page.
+  // Strip it before rendering HTML or loading any subresources.
+  if ("code" in query && ("state" in query || "iss" in query)) {
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.statusCode = 303;
+    res.setHeader("Location", "/");
+    res.end();
+    return { props: {} };
+  }
   const { configured } = await import("../lib/commerce.mjs");
   const { authReady } = await import("../lib/auth");
   const { ready } = await import("../lib/gate.mjs");
-  res.setHeader("Cache-Control", "private,no-store");
   return {
     props: {
       checkoutEnabled: process.env.CHECKOUT_ENABLED === "true",
@@ -135,7 +144,7 @@ export default function Studio({ auth, ai, store, checkoutEnabled }) {
     return () => clearTimeout(timer.current);
   }, []);
   async function refresh(signal) {
-    if (!session || (!store && !ai)) return false;
+    if (!session) return false;
     try {
       const r = await fetch(store ? "/api/billing/access" : "/api/checkUsage", {
         signal,
