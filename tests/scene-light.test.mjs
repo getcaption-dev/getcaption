@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { lightPixels } from "../lib/scene-light.mjs";
+
+function sample() {
+  const data = new Uint8ClampedArray(80 * 80 * 4);
+  for (let y = 2; y < 78; y++)
+    for (let x = 8; x < 72; x++)
+      data.set([166, 150, 184, 255], 4 * (y * 80 + x));
+  return data;
+}
+const room = [125, 97, 153];
+const idx = (x, y = 40) => 4 * (y * 80 + x);
+test("scene light keeps the mask, protects ink and allows exact bypass", () => {
+  const src = sample(),
+    pixels = src.slice();
+  lightPixels(pixels, 80, 80, room, 1, 0);
+  assert.deepEqual(pixels, src);
+  pixels.set([0, 0, 0, 255], idx(18));
+  pixels.set([255, 255, 255, 255], idx(57));
+  lightPixels(pixels, 80, 80, room, 1, 100);
+  for (let i = 0; i < pixels.length; i += 4) {
+    assert.equal(pixels[i + 3], src[i + 3]);
+    if (!src[i + 3]) assert.equal(pixels[i] + pixels[i + 1] + pixels[i + 2], 0);
+  }
+  assert.deepEqual([...pixels.slice(idx(18), idx(18) + 3)], [0, 0, 0]);
+  assert.deepEqual([...pixels.slice(idx(57), idx(57) + 3)], [255, 255, 255]);
+});
+test("changing the key swaps lit and shaded sides without flipping metadata or pixels", () => {
+  const a = sample(),
+    b = sample();
+  lightPixels(a, 80, 80, room, 1, 65);
+  lightPixels(b, 80, 80, room, -1, 65);
+  assert.ok(a[idx(22)] > a[idx(57)] + 20);
+  assert.equal(a[idx(22)], b[idx(57)]);
+  assert.equal(a[idx(57)], b[idx(22)]);
+  assert.ok(a[idx(57) + 2] > a[idx(57)] && a[idx(57)] > a[idx(57) + 1]);
+});
+test("a strong pre-existing gradient can be reversed with a new key", () => {
+  const a = sample();
+  for (let y = 2; y < 78; y++)
+    for (let x = 8; x < 72; x++)
+      for (let k = 0; k < 3; k++) a[idx(x, y) + k] += 40 - x;
+  lightPixels(a, 80, 80, room, -1, 100);
+  assert.ok(a[idx(57)] > a[idx(22)]);
+});

@@ -38,6 +38,7 @@ export default function SceneStudio({
     [gloss, setGloss] = useState(0);
   const [opened, setOpened] = useState(Boolean(photography?.landing));
   const [side, setSide] = useState(1);
+  const [relight, setRelight] = useState(65);
   const obj = useMemo(() => {
     if (!opened || !ready || !subject || result?.fixed) return null;
     try {
@@ -66,6 +67,7 @@ export default function SceneStudio({
         gloss,
         result.violet,
         side,
+        relight,
       );
   }, [
     result,
@@ -79,6 +81,7 @@ export default function SceneStudio({
     settings.mode,
     gloss,
     side,
+    relight,
   ]);
   useEffect(() => {
     confirm(false);
@@ -329,6 +332,22 @@ export default function SceneStudio({
                 <small>
                   Blends the rim with the background in Studio and Social. Set
                   to 0 for the original cutout.
+                </small>
+                <label className="shotRange">
+                  Scene lighting <span>{relight}%</span>
+                  <input
+                    type="range"
+                    aria-label="Scene lighting"
+                    min="0"
+                    max="100"
+                    value={relight}
+                    onChange={(e) => setRelight(Number(e.target.value))}
+                  />
+                </label>
+                <small>
+                  Adjusts product lighting in this scene only. Match the shadow
+                  direction to the background. Set to 0 to keep the original
+                  lighting.
                 </small>
               </>
             )}

@@ -273,6 +273,12 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   const violet = page.waitForEvent("download");
   await click("Save scene JPG");
   await (await violet).saveAs("test-results/scene-violet.jpg");
+  const lighting = panel.getByLabel("Scene lighting");
+  await expect(lighting).toHaveValue("65");
+  await lighting.press("Home");
+  const unlit = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await unlit).saveAs("test-results/scene-unlit.jpg");
   const edge = panel.getByLabel("Scene edge blend");
   await expect(edge).toHaveValue("72");
   await edge.press("Home");
@@ -287,6 +293,15 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   const fullEdge = page.waitForEvent("download");
   await click("Save scene JPG");
   await (await fullEdge).saveAs("test-results/edge-full.jpg");
+  await edge.fill("72");
+  await click("Violet matte · Free");
+  await expect(lighting).toHaveValue("0");
+  await lighting.press("End");
+  await expect(lighting).toHaveValue("100");
+  const strong = page.waitForEvent("download");
+  await click("Save scene JPG");
+  await (await strong).saveAs("test-results/scene-strong.jpg");
+  await lighting.fill("65");
   const direction = panel.getByLabel("Shadow direction");
   await direction.selectOption("-1");
   const reverse = page.waitForEvent("download");
