@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth/next";
 import { authReady, authOptions } from "../../../lib/auth";
 import {
   configured,
+  checkoutEnabled,
   actorFor,
   membership,
   portal,
@@ -47,13 +48,7 @@ export default async function handler(req, res) {
         ? res.json({ url: await portal(actor, e) })
         : res.status(403).end();
     if (action === "checkout") {
-      if (
-        !checkoutAvailable(
-          e.STORE_MODE,
-          ready(e),
-          e.CHECKOUT_ENABLED === "true",
-        )
-      )
+      if (!checkoutAvailable(e.STORE_MODE, ready(e), checkoutEnabled(e)))
         return res.status(503).end();
       const sku = req.body?.sku;
       if (typeof sku !== "string" || !Object.hasOwn(products, sku))

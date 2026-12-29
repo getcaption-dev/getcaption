@@ -5,6 +5,7 @@ import { createHmac } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import {
   configured,
+  checkoutEnabled,
   checkoutPayload,
   verifyOrder,
   checkout,
@@ -340,6 +341,42 @@ test("live checkout stays off outside a canonical production deployment", () => 
   }
 });
 
+test("new live sales need a cancellation token without blocking existing account access", () => {
+  const env = {
+    ...e,
+    STORE_MODE: "live",
+    NEXTAUTH_URL: "https://www.getcaption.ai",
+    VERCEL_ENV: "production",
+    CHECKOUT_ENABLED: "true",
+  };
+  assert.ok(configured(env));
+  assert.equal(checkoutEnabled(env), false);
+  assert.equal(
+    checkoutEnabled({ ...env, POLAR_SUBSCRIPTION_TOKEN: " " }),
+    false,
+  );
+  assert.equal(
+    checkoutEnabled({ ...env, POLAR_SUBSCRIPTION_TOKEN: "fixture" }),
+    true,
+  );
+  assert.equal(
+    checkoutEnabled({
+      ...env,
+      POLAR_SUBSCRIPTION_TOKEN: "fixture",
+      CHECKOUT_ENABLED: "false",
+    }),
+    false,
+  );
+  for (const count of [50, 150, 500])
+    assert.equal(
+      configured({
+        ...env,
+        ["POLAR_CREDITS_" + count + "_ID"]: undefined,
+        POLAR_CREDITS_ID: id(10),
+      }),
+      false,
+    );
+});
 test("only sandbox can open checkout before AI readiness and launch approval", async () => {
   const { checkoutAvailable } = await import("../lib/plans.mjs");
   for (const mode of ["test", "live", "off", null])

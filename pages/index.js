@@ -60,13 +60,13 @@ export async function getServerSideProps({ res, query }) {
     );
     return { props: {} };
   }
-  const { configured } = await import("../lib/commerce.mjs");
+  const { configured, checkoutEnabled } = await import("../lib/commerce.mjs");
   const { authReady } = await import("../lib/auth");
   const { ready } = await import("../lib/gate.mjs");
   const { imagesReady } = await import("../lib/image-service.mjs");
   return {
     props: {
-      checkoutEnabled: process.env.CHECKOUT_ENABLED === "true",
+      checkoutEnabled: checkoutEnabled(process.env),
       store:
         authReady() && configured(process.env) ? process.env.STORE_MODE : null,
       auth: authReady(),
