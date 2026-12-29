@@ -6,6 +6,92 @@ import Papa from "papaparse";
 import { channelCsv } from "../lib/csv.mjs";
 import { unzipSync } from "fflate";
 import { formats } from "../lib/product-shot.mjs";
+import { directory } from "../lib/tool-directory.mjs";
+test("seller tools expose unique examples, links and live controls", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60000);
+  const map = await (await request.get("/sitemap.xml")).text();
+  const titles = new Set(),
+    errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(page.locator(".sellerLinks a")).toHaveCount(10);
+  for (const [slug, title] of Object.entries(directory)) {
+    const canonical = "https://www.getcaption.ai/" + slug;
+    expect(map).toContain("<loc>" + canonical + "</loc>");
+    await page.setViewportSize({ width: 320, height: 850 });
+    const response = await page.goto("/" + slug);
+    expect(response.status()).toBe(200);
+    expect(await response.text()).toContain("<h1>" + title + "</h1>");
+    await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
+      "href",
+      canonical,
+    );
+    await expect(page.locator(".sellerLinks a")).toHaveCount(9);
+    titles.add(await page.title());
+    if (slug.includes("photo") || slug.includes("background")) {
+      await expect(page.getByLabel("Export preview")).toBeVisible();
+      await expect(page.getByLabel("Scene reflection")).toHaveValue("0");
+    } else {
+      await page.getByLabel("Product name").fill("Blue Bottle");
+      await expect(page.locator(".sellerResult")).toContainText(
+        slug === "hashtag-generator" ? "#BlueBottle" : "Blue Bottle",
+      );
+      if (slug === "hashtag-generator") {
+        await page.getByRole("button", { name: "#BlueBottle" }).click();
+        await expect(page.locator(".sellerResult p")).not.toContainText(
+          "#BlueBottle",
+        );
+      }
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      slug,
+    ).toBeLessThanOrEqual(320);
+  }
+  expect(titles.size).toBe(10);
+  expect(errors).toEqual([]);
+  await page.goto("/shopify-description-generator");
+  await page.getByLabel("Product name").fill("Test product");
+  await page.getByRole("button", { name: "Continue in AI studio" }).click();
+  await expect(page.getByLabel("Product name *")).toHaveValue("Test product");
+  expect(page.url()).not.toContain("Test");
+  await page.goto("/#photos");
+  await expect(
+    page.getByRole("region", { name: "Product photo studio" }),
+  ).toBeVisible();
+});
+test("photography page checks membership and requires consent before a reshoot", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/session", (r) =>
+    r.fulfill({
+      json: { user: { id: "test" }, expires: "2099-01-01T00:00:00Z" },
+    }),
+  );
+  await page.route("**/api/billing/access", (r) =>
+    r.fulfill({ json: { plan: "pro" } }),
+  );
+  const sent = [];
+  await page.route("**/api/scene", (r) => {
+    const body = r.request().postDataJSON();
+    sent.push([body.scene, body.pixels?.length]);
+    return r.fulfill({ status: 503, json: { error: "Mock offline" } });
+  });
+  await page.goto("/ai-product-photography");
+  await expect(page.getByLabel("Export preview")).toBeVisible();
+  const generate = page.getByRole("button", {
+    name: "Generate image · 5 credits",
+  });
+  await expect(generate).toBeDisabled();
+  expect(sent).toEqual([]);
+  await page.getByLabel(/I agree to this request/).check();
+  await generate.click();
+  await expect(page.getByText("Mock offline")).toBeVisible();
+  expect(sent).toEqual([["studio", 768 * 768 * 4]]);
+});
 test("search metadata and favicon are available without JavaScript", async ({
   browser,
   baseURL,

@@ -1,4 +1,5 @@
 import Head from "next/head";
+import ToolLinks from "../components/ToolLinks";
 import Ad from "../components/Ad";
 export async function getServerSideProps({ req, res }) {
   res.setHeader("Cache-Control", "private,no-store");
@@ -106,6 +107,7 @@ export default function Guide({ show = true }) {
           </section>
         </>
       )}
+      <ToolLinks />
       <footer>
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
