@@ -465,14 +465,7 @@ export default function Plans({
         One-time purchases carry over and cover any shortfall. Plan restrictions
         still apply.
       </small>
-      <div
-        className="pack"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit,minmax(min(150px,100%),1fr))",
-          gap: 12,
-        }}
-      >
+      <div className="pack">
         {Object.entries(packs).map(([sku, { units, price }]) => (
           <div key={sku}>
             <strong>

@@ -1316,7 +1316,6 @@ dialog[aria-label="Plans"],dialog[aria-label="Catalog"] {
   background: #f1f1ee;
   border-radius: 10px;
 }
-.pack,
 .priceTop {
   display: flex;
   align-items: center;
@@ -1326,13 +1325,39 @@ dialog[aria-label="Plans"],dialog[aria-label="Catalog"] {
   margin: 18px 0;
 }
 .pack {
-  background: #faf8f4;
-  padding: 15px;
-  border-radius: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
 }
-.pack small {
-  display: block;
-  margin-top: 5px;
+.pack > div {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  background: #faf8f4;
+  border: 1px solid #ebe6dd;
+  padding: 16px 12px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.pack > div > :last-child {
+  margin-top: auto;
+  width: 100%;
+}
+.pack .dark {
+  padding-inline: 8px;
+  min-height: 44px;
+}
+@media (max-width: 740px) {
+  .pack {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .pack > div {
+    padding: 12px;
+    gap: 8px;
+  }
 }
 .inactive,
 .priceTop p,

@@ -1130,6 +1130,46 @@ test("try three rows and inspect sales and sponsor links without sending mail", 
   );
 });
 
+test("extra credit buttons align below prices without wrapping into a second row", async ({
+  page,
+}) => {
+  await page.route("**/api/billing/**", (route) => route.abort());
+  await page.route("**/", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /"store":null/,
+      '"store":"test"',
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/");
+  await page.getByText("Pricing").click();
+  const packs = page.locator(".pack");
+  await expect(packs.getByRole("button")).toHaveCount(3);
+  for (const width of [1440, 1024, 768, 600, 390, 320]) {
+    await page.setViewportSize({ width, height: 960 });
+    await packs.scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const positions = await packs.locator(":scope > div").evaluateAll((cards) =>
+      cards.map((card) => {
+        const price = card.querySelector("strong").getBoundingClientRect();
+        const button = card.querySelector("button").getBoundingClientRect();
+        return [
+          price.top,
+          button.top,
+          button.top - price.bottom,
+          card.scrollWidth - card.clientWidth,
+        ];
+      }),
+    );
+    for (const [, , gap, overflow] of positions) {
+      expect(gap).toBeGreaterThanOrEqual(7);
+      expect(overflow).toBe(0);
+    }
+    expect(new Set(positions.map((p) => p[1])).size).toBe(width > 740 ? 1 : 3);
+    await packs.screenshot({ path: "test-results/packs-" + width + ".png" });
+  }
+});
 test("monthly and annual plans display consistent price and credit pack on mobile and desktop", async ({
   page,
 }) => {
