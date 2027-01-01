@@ -502,7 +502,8 @@ test("photo studio delivers ten local channel exports and supports tracing", asy
   await expect(dial).toHaveValue("0");
   await expect.poll(floorPrint).not.toBe(polished);
   await panel.getByLabel("Scene angle").press("ArrowRight");
-  await expect(panel.getByLabel("Scene angle")).toHaveValue("-15.5");
+  await expect(panel.getByLabel("Scene angle")).toHaveValue("0.1");
+  await expect(panel.getByLabel("Straighten product")).toHaveValue("-15.6");
   await panel.locator(".sceneBox summary").click();
   for (const type of ["social", "market"]) {
     await click(type === "social" ? "Social" : "Marketplace");
@@ -1230,4 +1231,88 @@ test("AdSense verification does not turn on advertising", async ({
   );
   await page.goto("/guide");
   await expect(page.locator('script[src*="googlesyndication"]')).toHaveCount(0);
+});
+
+test("uploaded product keeps shadow and reflection in camera coordinates", async ({
+  page,
+}) => {
+  test.setTimeout(45000);
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Photo studio");
+  const png = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 400;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#8e1431";
+    ctx.fillRect(120, 40, 160, 320);
+    return c.toDataURL().split(",")[1];
+  });
+  await page
+    .getByLabel("Studio photo")
+    .setInputFiles({
+      name: "box.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
+  await page.locator(".sceneBox summary").click();
+  const angle = page.getByLabel("Scene angle"),
+    preview = page.getByLabel("Scene preview");
+  await expect(angle).toHaveValue("0");
+  const shadow = page.getByLabel("Shadow", { exact: true }),
+    reflection = page.getByLabel("Scene reflection");
+  for (const bg of [
+    "Matte paper",
+    "Violet matte",
+    "Sunlit marble",
+    "Custom background",
+  ]) {
+    if (bg === "Custom background")
+      await page
+        .getByLabel(/Use your own background/)
+        .setInputFiles("public/sunlit-marble.jpg");
+    else if (bg !== "Matte paper")
+      await click(
+        bg === "Violet matte"
+          ? "Violet matte · Free"
+          : "Try sunlit marble · Free",
+      );
+    await expect(
+      page.locator(".sceneBox strong").filter({ hasText: bg }),
+    ).toBeVisible();
+    const violet = bg === "Violet matte";
+    await page.getByLabel("Light direction").selectOption("1");
+    for (const degrees of [-25, 25]) {
+      await angle.fill(String(degrees));
+      const patch = (x, y) =>
+        preview.evaluate(
+          (el, [x, y, a]) => {
+            const ctx = el.getContext("2d");
+            const data = ctx.getImageData(
+              Math.round(512 + x * Math.cos(a) - y * Math.sin(a)) - 6,
+              Math.round(512 + x * Math.sin(a) + y * Math.cos(a)) - 6,
+              12,
+              12,
+            ).data;
+            return (
+              data.reduce((sum, v, i) => sum + (i % 4 === 1 ? v : 0), 0) / 144
+            );
+          },
+          [x, y, (degrees * Math.PI) / 180 + (violet ? Math.PI / 13 : 0)],
+        );
+      await shadow.fill("0");
+      const read = () => patch(250, violet ? 339 : 256);
+      const bright = await read();
+      await shadow.fill("100");
+      await expect.poll(read).toBeLessThan(bright - 3);
+      if (!violet) {
+        await reflection.fill("0");
+        const bare = await patch(0, 340);
+        await reflection.fill("80");
+        await expect.poll(() => patch(0, 340)).toBeLessThan(bare - 10);
+      }
+    }
+  }
 });
