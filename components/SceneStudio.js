@@ -29,6 +29,7 @@ export default function SceneStudio({
   onApply,
   ready,
   demoTilt,
+  demoGlass,
 }) {
   const [scene, choose] = useState(photography?.reshoot ? "studio" : "cafe"),
     [consent, confirm] = useState(false),
@@ -112,6 +113,10 @@ export default function SceneStudio({
         relight,
         reduction,
         finish,
+        demoGlass &&
+          result.marbleSample &&
+          angle === 0 &&
+          settings.mode === "Auto",
       );
   }, [
     result,
@@ -124,6 +129,8 @@ export default function SceneStudio({
     settings.light,
     settings.mode,
     gloss,
+    demoGlass,
+    angle,
     side,
     relight,
     reduction,
@@ -192,6 +199,7 @@ export default function SceneStudio({
       setSide(1);
       setResult({
         image: snapshot,
+        marbleSample: file === "sample",
         fixed: !file && edit,
         name:
           file === "sample"

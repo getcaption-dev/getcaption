@@ -171,6 +171,25 @@ test("photography page checks membership and requires consent before a reshoot",
   await expect(page.getByText("Mock offline")).toBeVisible();
   expect(sent).toEqual([["studio", 768 * 768 * 4]]);
 });
+test("legacy About results point directly to the English homepage", async ({
+  request,
+  baseURL,
+}) => {
+  for (const path of ["/about", "/about?utm_source=google"]) {
+    const result = await request.get(path, { maxRedirects: 0 });
+    expect(result.status()).toBe(308);
+    const target = new URL(result.headers().location, baseURL);
+    expect(target.href).toBe(
+      new URL(path.replace("/about", "/"), baseURL).href,
+    );
+  }
+  const home = await request.get("/about/");
+  expect(home.status()).toBe(200);
+  expect(home.url()).toBe(new URL("/", baseURL).href);
+  const map = await (await request.get("/sitemap.xml")).text();
+  expect(map).not.toContain("getcaption.ai/about");
+  expect(map).toContain("<loc>https://www.getcaption.ai/</loc>");
+});
 test("search metadata and favicon are available without JavaScript", async ({
   browser,
   baseURL,
@@ -303,6 +322,39 @@ test("scene preview keeps backdrops local and requires separate consent for each
   await page.getByLabel("Recommend by category").selectOption("Tech");
   await click("Try recommended · Pulse");
   await expect(page.getByText(/Fonts · Anton/)).toBeVisible();
+});
+test("matcha on marble casts away from the key and retains a short reflection", async ({
+  page,
+}) => {
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(resolve("../GetCaption-V2-Preview.html")).href);
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Photo studio");
+  await click("Try Jeju Matcha Latte");
+  await page.locator(".sceneBox summary").click();
+  await click("Try sunlit marble · Free");
+  await expect(
+    page.locator(".sceneBox strong").filter({ hasText: "Sunlit marble" }),
+  ).toBeVisible();
+  const sample = (x, y) =>
+    page.getByLabel("Scene preview").evaluate(
+      (el, [x, y]) => {
+        const bytes = el.getContext("2d").getImageData(x, y, 50, 24).data;
+        let sum = 0;
+        for (let i = 0; i < bytes.length; i += 4) sum += bytes[i + 1];
+        return sum / 1200;
+      },
+      [x, y],
+    );
+  const right = await sample(805, 693),
+    left = await sample(138, 693);
+  await page.getByLabel("Light direction").selectOption("-1");
+  await expect.poll(() => sample(805, 693)).toBeGreaterThan(right + 12);
+  await expect.poll(() => sample(138, 693)).toBeLessThan(left - 12);
+  const gloss = await sample(450, 830);
+  await page.getByLabel("Scene reflection").press("Home");
+  await expect.poll(() => sample(450, 830)).toBeGreaterThan(gloss + 1);
 });
 test("photo studio delivers ten local channel exports and supports tracing", async ({
   page,

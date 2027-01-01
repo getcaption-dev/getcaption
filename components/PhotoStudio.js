@@ -442,6 +442,7 @@ export default function PhotoStudio({
             <SceneStudio
               key={photoVersion}
               demoTilt={file === 1}
+              demoGlass={file === 2 && !strokes.length}
               photography={photography}
               settings={settings}
               setEdgeBlend={setEdgeBlend}
