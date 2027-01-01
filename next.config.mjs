@@ -8,6 +8,9 @@ export default {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   devIndicators: false,
+  async redirects() {
+    return [{ source: "/about", destination: "/", permanent: true }];
+  },
   async headers() {
     const scripts =
       process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
