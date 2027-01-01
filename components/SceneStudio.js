@@ -29,14 +29,14 @@ export default function SceneStudio({
   onApply,
   ready,
   demoTilt,
-  demoGlass,
 }) {
   const [scene, choose] = useState(photography?.reshoot ? "studio" : "cafe"),
     [consent, confirm] = useState(false),
     [busy, setBusy] = useState(false),
     [error, warn] = useState(""),
     [result, setResult] = useState(null);
-  const [angle, setAngle] = useState(demoTilt ? -tumblerTilt : 0),
+  const [angle, setAngle] = useState(0),
+    [subjectAngle, setSubjectAngle] = useState(demoTilt ? -tumblerTilt : 0),
     [gloss, setGloss] = useState(0);
   const [opened, setOpened] = useState(Boolean(photography?.landing));
   const [side, setSide] = useState(1);
@@ -45,10 +45,6 @@ export default function SceneStudio({
   const [finish, setFinish] = useState("balanced");
   const reference = useRef(null);
   const [prepared, setPrepared] = useState(null);
-  const glass = Boolean(
-    demoGlass && result?.marbleSample && settings.mode === "Auto",
-  );
-  const subjectAngle = glass ? 0 : angle;
   const obj = useMemo(() => {
     if (!opened || !ready || !subject || result?.fixed) return null;
     try {
@@ -117,8 +113,7 @@ export default function SceneStudio({
         relight,
         reduction,
         finish,
-        glass,
-        glass ? angle : 0,
+        angle,
       );
   }, [
     result,
@@ -131,7 +126,6 @@ export default function SceneStudio({
     settings.light,
     settings.mode,
     gloss,
-    glass,
     angle,
     side,
     relight,
@@ -201,7 +195,6 @@ export default function SceneStudio({
       setSide(1);
       setResult({
         image: snapshot,
-        marbleSample: file === "sample",
         fixed: !file && edit,
         name:
           file === "sample"
@@ -387,7 +380,7 @@ export default function SceneStudio({
         ) : (
           <>
             <label className="shotRange">
-              Angle <span>{angle}°</span>
+              Camera angle <span>{angle}°</span>
               <input
                 type="range"
                 aria-label="Scene angle"
@@ -396,6 +389,18 @@ export default function SceneStudio({
                 max="35"
                 value={angle}
                 onChange={(e) => setAngle(Number(e.target.value))}
+              />
+            </label>
+            <label className="shotRange">
+              Straighten product <span>{subjectAngle}°</span>
+              <input
+                type="range"
+                aria-label="Straighten product"
+                step="0.1"
+                min="-35"
+                max="35"
+                value={subjectAngle}
+                onChange={(e) => setSubjectAngle(Number(e.target.value))}
               />
             </label>
             {settings.mode !== "Original" && (
@@ -472,12 +477,8 @@ export default function SceneStudio({
               </label>
             )}
             <small>
-              {glass
-                ? "Angle tilts the camera. The glass, its shadow and its reflection stay together on the marble."
-                : result?.violet
-                  ? "The camera is tilted. Align the product base with the ledge. Reflections are off."
-                  : "Align the base with the surface and point the shadow away from the light."}{" "}
-              AI reshoots use a separate reference.
+              Straighten the product first. Camera angle tilts the entire scene
+              together. AI reshoots use a separate reference.
             </small>
           </>
         )}
