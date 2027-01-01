@@ -355,6 +355,29 @@ test("matcha on marble casts away from the key and retains a short reflection", 
   const gloss = await sample(450, 830);
   await page.getByLabel("Scene reflection").press("Home");
   await expect.poll(() => sample(450, 830)).toBeGreaterThan(gloss + 1);
+  const angle = page.getByLabel("Scene angle");
+  const direction = page.getByLabel("Light direction");
+  for (const degrees of [0.1, -15, 15, -35, 35]) {
+    await angle.fill(String(degrees));
+    const a = (degrees * Math.PI) / 180;
+    // Follow two table patches outside the glass as the camera rolls.
+    const patch = (dx) => {
+      const dy = Math.abs(degrees) === 35 ? 238 : 204;
+      return sample(
+        Math.round(512 + dx * Math.cos(a) - dy * Math.sin(a)) - 25,
+        Math.round(512 + dx * Math.sin(a) + dy * Math.cos(a)) - 12,
+      );
+    };
+    await direction.selectOption("-1");
+    const shaded = await patch(-344),
+      lit = await patch(344);
+    await direction.selectOption("1");
+    await expect.poll(() => patch(-344)).toBeGreaterThan(shaded + 12);
+    await expect.poll(() => patch(344)).toBeLessThan(lit - 12);
+  }
+  await angle.fill("0");
+  await page.getByLabel("Scene reflection").fill("43");
+  await expect.poll(() => sample(805, 693)).toBeCloseTo(right, 0);
 });
 test("photo studio delivers ten local channel exports and supports tracing", async ({
   page,

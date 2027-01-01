@@ -45,14 +45,18 @@ export default function SceneStudio({
   const [finish, setFinish] = useState("balanced");
   const reference = useRef(null);
   const [prepared, setPrepared] = useState(null);
+  const glass = Boolean(
+    demoGlass && result?.marbleSample && settings.mode === "Auto",
+  );
+  const subjectAngle = glass ? 0 : angle;
   const obj = useMemo(() => {
     if (!opened || !ready || !subject || result?.fixed) return null;
     try {
-      return orient(subject, angle);
+      return orient(subject, subjectAngle);
     } catch {
       return null;
     }
-  }, [subject, angle, opened, ready, result?.fixed]);
+  }, [subject, subjectAngle, opened, ready, result?.fixed]);
   useEffect(() => {
     if (opened && ready && !result)
       setResult({ image: paper(), name: "Matte paper" });
@@ -113,10 +117,8 @@ export default function SceneStudio({
         relight,
         reduction,
         finish,
-        demoGlass &&
-          result.marbleSample &&
-          angle === 0 &&
-          settings.mode === "Auto",
+        glass,
+        glass ? angle : 0,
       );
   }, [
     result,
@@ -129,7 +131,7 @@ export default function SceneStudio({
     settings.light,
     settings.mode,
     gloss,
-    demoGlass,
+    glass,
     angle,
     side,
     relight,
@@ -470,9 +472,11 @@ export default function SceneStudio({
               </label>
             )}
             <small>
-              {result?.violet
-                ? "The camera is tilted. Align the product base with the ledge. Reflections are off."
-                : "Align the base with the surface and point the shadow away from the light."}{" "}
+              {glass
+                ? "Angle tilts the camera. The glass, its shadow and its reflection stay together on the marble."
+                : result?.violet
+                  ? "The camera is tilted. Align the product base with the ledge. Reflections are off."
+                  : "Align the base with the surface and point the shadow away from the light."}{" "}
               AI reshoots use a separate reference.
             </small>
           </>
